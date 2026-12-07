@@ -111,7 +111,7 @@ async function askKie(system: string, content: Part[]) {
         good = model;
         return text;
       }
-      last += ` | `${model} : ${String(out?.msg || out?.error?.message || res.status).slice(0, 200)}`;
+      last += ` | ${model} : ${String(out?.msg || out?.error?.message || res.status).slice(0, 200)}`;
     } catch (e) {
       last += ` | ${model} : ${e instanceof Error ? e.message : e}`;
     }
