@@ -169,7 +169,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <nav aria-label="Navigation" className="fixed inset-x-0 bottom-0 z-40 mx-auto flex w-full max-w-[480px] items-center gap-3 bg-gradient-to-t from-paper via-paper/90 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5">
               <div className="flex h-[68px] flex-1 items-center justify-around rounded-[1.6rem] bg-white px-2">
                 {TABS.map((t) => {
-                  const on = t.href === "/" ? path === "/" || path.startsWith("/dossier") : path.startsWith(t.href);
+                  const on = t.href === "/" ? path === "/" || path.startsWith("/dossier") : path.startsWith(t.href) || (t.href === "/petits-prix" && path.startsWith("/courses"));
                   return (
                     <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined} className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-bold ${on ? "text-mustard" : "text-muted"}`}>
                       <t.icon size={21} strokeWidth={on ? 2.6 : 2} />

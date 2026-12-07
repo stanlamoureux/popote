@@ -1,6 +1,7 @@
 "use client";
 
-import { Minus, Plus, Shuffle, Sparkles } from "lucide-react";
+import { ListChecks, Minus, Plus, RefreshCw, Shuffle, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Btn, emojiFor, RecipeCard } from "@/components/ui";
@@ -27,7 +28,8 @@ function Stepper({ label, value, set, min, max }: { label: string; value: number
 
 export default function BudgetPlanner() {
   const router = useRouter();
-  const { api, bank, setDraft, saveDraft, prices, shop, setShop, toast } = useApp();
+  const { api, bank, setDraft, saveDraft, prices, shop, setShop, shopping, startShopping, toast } = useApp();
+  const [wish, setWish] = useState("");
   const memo = planMemo.current;
   const store = shop;
   const setStore = setShop;
@@ -62,7 +64,7 @@ export default function BudgetPlanner() {
     setBusy(true);
     setNote("");
     try {
-      const { recipes } = await api({ action: "ideas", mode: "plan", store, budget, meals: Math.min(count, 10), servings: people, tags: styles.join(", ") });
+      const { recipes } = await api({ action: "ideas", mode: "plan", store, budget, meals: Math.min(count, 10), servings: people, tags: styles.join(", "), wish: wish.trim() || undefined, avoid: plan?.list.map((r) => r.title) });
       show(recipes);
       // Les photos arrivent une par une, sans bloquer l'affichage.
       (recipes as Draft[]).forEach((r) =>
@@ -79,6 +81,22 @@ export default function BudgetPlanner() {
     setBusy(false);
   }
 
+  // Remplace un plat par un autre de la banque, en restant dans le budget.
+  function swap(i: number) {
+    if (!plan) return;
+    const rest = plan.list.filter((_, n) => n !== i);
+    const n = plan.list[i].servings;
+    const pool = bank
+      .filter((r) => !plan.list.some((x) => x.title === r.title))
+      .map((r) => ({ d: scaled(r, n), fit: styles.filter((t) => r.tags?.includes(t)).length * 2 + Math.random() }))
+      .sort((x, y) => y.fit - x.fit);
+    const next = pool.find((x) => basket([...rest, x.d], prices, store).total <= plan.budget) || pool[0];
+    if (!next) return toast("Plus d'autre plat dans la banque. Demande à l'IA.");
+    const list = [...plan.list];
+    list[i] = next.d;
+    planMemo.current = { ...plan, list };
+    setPlan(planMemo.current);
+  }
   const b = plan ? basket(plan.list, prices, store) : null;
   const total = b?.total || 0;
   const more = b ? suggest(b.leftovers, bank, prices, plan!.list.map((r) => r.title)) : [];
@@ -88,6 +106,13 @@ export default function BudgetPlanner() {
   return (
     <main className="px-4 pt-[max(1rem,env(safe-area-inset-top))]">
       <h1 className="display text-[40px]">Menus à petit prix</h1>
+      {shopping && (
+        <Link href="/courses" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-[#1f4d33]">
+          <ListChecks size={20} />
+          <span className="flex-1 text-sm font-bold">Ma liste de courses : {shopping.done.filter((k) => shopping.lines.some((l) => l.key === k && !l.pantry)).length} sur {shopping.lines.filter((l) => !l.pantry).length} cochés</span>
+          <span className="text-sm font-extrabold">Ouvrir</span>
+        </Link>
+      )}
       <p className="mt-2 text-muted">Ton budget, ton nombre d'assiettes, et je sors les plats avec le ticket de caisse, paquet par paquet.</p>
 
       <div className="mt-5 grid grid-cols-2 gap-2 rounded-3xl bg-card p-1.5" role="group" aria-label="Magasin">
@@ -137,10 +162,13 @@ export default function BudgetPlanner() {
         })}
       </div>
 
+      <h2 className="mb-2 mt-5 text-sm font-bold text-muted">Une demande pour l'IA ?</h2>
+      <textarea value={wish} onChange={(e) => setWish(e.target.value)} rows={2} maxLength={400} aria-label="Ce que tu veux de différent" placeholder="Sans porc, plus de légumes, un plat de fête le samedi, pas de poisson…" className="w-full rounded-2xl bg-card px-4 py-3 text-[15px] font-medium outline-none placeholder:text-muted/80 focus:ring-2 focus:ring-ink" />
+
       <Btn className="mt-6" onClick={fromBank} disabled={busy || budget < 5 || !bank.length}>{budget < 5 ? "Choisis un budget" : !bank.length ? "La banque se remplit…" : `Voir mes ${count} recette${count > 1 ? "s" : ""}`}</Btn>
       <button onClick={invent} disabled={busy || budget < 5} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-bold text-ink disabled:opacity-40">
         <Sparkles size={17} />
-        En inventer de nouvelles avec l'IA
+        {wish.trim() ? "Composer avec l'IA selon ma demande" : "En inventer de nouvelles avec l'IA"}
       </button>
       {note && <p className="mt-2 rounded-2xl bg-card px-4 py-3 text-sm font-semibold text-tomato" role="alert">{note}</p>}
 
@@ -195,19 +223,25 @@ export default function BudgetPlanner() {
           </div>
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
             {plan.list.map((r, i) => (
-              <RecipeCard key={r.title + i} store={store} recipe={{ ...r, folder_id: null, favorite: false, image_url: r.image_url ?? null, source_url: null, source: null, author: null }} onClick={() => { setDraft(r); router.push("/recette/apercu"); }} />
+              <div key={r.title + i}>
+                <RecipeCard store={store} recipe={{ ...r, folder_id: null, favorite: false, image_url: r.image_url ?? null, source_url: null, source: null, author: null }} onClick={() => { setDraft(r); router.push("/recette/apercu"); }} />
+                <button onClick={() => swap(i)} className="mt-2 flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-[13px] font-bold active:scale-95"><RefreshCw size={13} strokeWidth={2.6} />Changer ce plat</button>
+              </div>
             ))}
           </div>
-          <Btn variant="mustard" className="mt-4" disabled={saving} onClick={async () => {
+          <Btn variant="mustard" className="mt-5" disabled={saving} onClick={async () => {
             setSaving(true);
             try {
               for (const r of plan.list) await saveDraft(r);
-              toast(`${plan.list.length} recettes enregistrées dans « À ranger »`);
+              startShopping(store, plan.list.map((r) => r.title), b!);
+              toast("Menu validé, recettes enregistrées");
+              router.push("/courses");
             } catch {
               toast("L'enregistrement a échoué. Réessaie.");
             }
             setSaving(false);
-          }}>{saving ? "J'enregistre…" : "Enregistrer ces recettes"}</Btn>
+          }}><ListChecks size={20} />{saving ? "J'enregistre…" : "Valider et faire mes courses"}</Btn>
+          <p className="mt-2 text-center text-xs font-medium text-muted">Les recettes vont dans « À ranger » et la liste de courses se coche au magasin.</p>
           {more.length > 0 && (
             <section className="mt-8">
               <h2 className="display text-2xl">Avec les restes</h2>

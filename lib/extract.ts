@@ -20,6 +20,9 @@ const decode = (s: string) =>
     .replace(/\\\//g, "/")
     .replace(/\\n/g, "\n")
     .replace(/\\"/g, '"')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#x27;|&#39;/g, "'")
@@ -69,6 +72,12 @@ async function instagram(url: string): Promise<Source> {
       out.text ||= meta(html, "og:description") || meta(html, "og:title") || "";
       out.image ||= meta(html, "og:image");
       out.video ||= meta(html, "og:video");
+      // "4 651 likes, 7 comments - compte le 2 décembre : "légende"" : on garde le compte et la légende.
+      const m = out.text.match(/^[^"“]{0,160}? - ([\w.]+) (?:le|on)\b[^"“]*[:：]\s*["“]([\s\S]*)$/);
+      if (m) {
+        out.author ||= m[1];
+        out.text = m[2].replace(/["”]\s*\.?\s*$/, "");
+      }
     } catch {}
   }
   return out;

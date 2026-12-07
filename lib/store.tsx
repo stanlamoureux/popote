@@ -2,11 +2,18 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BANK, dbFor, space, supabase } from "./supabase";
-import { withPacks, type Folder, type PriceItem, type Recipe, type Store } from "./types";
+import { withPacks, type Basket, type Folder, type PriceItem, type Recipe, type Store } from "./types";
 
 export type Draft = Omit<Recipe, "id" | "folder_id" | "favorite" | "image_url" | "source_url" | "source" | "author" | "tags"> & { image_url?: string | null };
 
+// La liste de courses validée : les paquets à acheter, ce qu'on a déjà coché, et les plats concernés.
+export type Shopping = { store: Store; total: number; dishes: string[]; lines: { key: string; label: string; detail: string; cost: number; pantry: boolean }[]; extras: string[]; done: string[] };
+
 type Ctx = {
+  shopping: Shopping | null;
+  startShopping: (store: Store, dishes: string[], b: Basket) => void;
+  tick: (key: string) => void;
+  clearShopping: () => void;
   loaded: boolean;
   recipes: Recipe[];
   bank: Recipe[];
@@ -38,6 +45,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
   const [shop, setShopState] = useState<Store>("carrefour");
+  const [shopping, setShoppingState] = useState<Shopping | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -45,6 +53,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       if (localStorage.getItem("popote-magasin") === "lidl") setShopState("lidl");
+      const saved = localStorage.getItem("popote-courses");
+      if (saved) setShoppingState(JSON.parse(saved));
     } catch {}
     document.querySelector('link[rel="manifest"]')?.setAttribute("href", `/api/manifest?espace=${space}`);
     // Au retour dans l'appli (après un partage depuis Insta par exemple), on recharge les recettes.
@@ -79,6 +89,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {}
   }, []);
 
+  const setShopping = useCallback((next: Shopping | null | ((s: Shopping | null) => Shopping | null)) => {
+    setShoppingState((old) => {
+      const v = typeof next === "function" ? next(old) : next;
+      try {
+        if (v) localStorage.setItem("popote-courses", JSON.stringify(v));
+        else localStorage.removeItem("popote-courses");
+      } catch {}
+      return v;
+    });
+  }, []);
+
   const toast = useCallback((msg: string) => {
     setMessage(msg);
     setTimeout(() => setMessage(""), 3200);
@@ -108,6 +129,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       prices: new Map(priceList.map((p) => [p.key, p])),
       shop,
       setShop,
+      shopping,
+      startShopping: (store, dishes, b) =>
+        setShopping({ store, total: b.total, dishes, extras: b.extras, done: [], lines: [...b.buy, ...b.pantry].map((l) => ({ key: l.key, label: l.label, detail: l.pantry ? "dans le placard ?" : l.detail, cost: l.pantry ? 0 : l.cost, pantry: l.pantry })) }),
+      tick: (key) => setShopping((s) => (s ? { ...s, done: s.done.includes(key) ? s.done.filter((k) => k !== key) : [...s.done, key] } : s)),
+      clearShopping: () => setShopping(null),
       draft,
       setDraft,
       addOpen,
@@ -148,7 +174,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await supabase.from("popote_folders").delete().eq("id", id);
       },
     };
-  }, [loaded, recipes, bank, folders, priceList, shop, setShop, draft, addOpen, toast, api]);
+  }, [loaded, recipes, bank, folders, priceList, shop, setShop, shopping, setShopping, draft, addOpen, toast, api]);
 
   return (
     <AppCtx.Provider value={value}>

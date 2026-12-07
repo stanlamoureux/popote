@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, FolderPlus, Link2, Search, UserRound } from "lucide-react";
+import { ArrowRight, FolderPlus, Link2, ListChecks, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -41,7 +41,7 @@ function Pile({ href, name, list }: { href: string; name: string; list: Recipe[]
 
 export default function Home() {
   const router = useRouter();
-  const { recipes, bank, folders, prices, shop, loaded, addFolder, setAddOpen, setDraft, toast } = useApp();
+  const { recipes, bank, folders, prices, shop, shopping, loaded, addFolder, setAddOpen, setDraft, toast } = useApp();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState(FILTERS[0]);
   const [hello, setHello] = useState("Bonjour");
@@ -113,6 +113,13 @@ export default function Home() {
             ))}
           </div>
 
+          {shopping && (
+            <Link href="/courses" className="mx-5 mt-4 flex items-center gap-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-[#1f4d33]">
+              <ListChecks size={20} />
+              <span className="flex-1 text-sm font-bold">Ma liste de courses chez {STORES[shopping.store]}</span>
+              <span className="text-sm font-extrabold">Ouvrir</span>
+            </Link>
+          )}
           {hero && filter === FILTERS[0] && (
             <div className="mt-4 px-5">
               <Link href="/petits-prix" onClick={() => (planMemo.current = { store: shop, budget: HERO.budget, list: hero.list })} className="card-photo relative block h-[210px] overflow-hidden rounded-[1.9rem] bg-[#cfe3d4]">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FolderInput, Heart, ImagePlus, Minus, Play, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FolderInput, Heart, ImagePlus, Minus, Play, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Btn, Cover, emojiFor, Sheet, Simmer } from "@/components/ui";
@@ -33,8 +33,11 @@ function ring() {
   } catch {}
 }
 
-function Cook({ steps, title, onClose }: { steps: string[]; title: string; onClose: () => void }) {
-  const [i, setI] = useState(0);
+type Brief = { recipe: Pick<Recipe, "title" | "image_url" | "ingredients" | "total_min" | "difficulty">; factor: number; servings: number };
+
+function Cook({ steps, title, brief, onClose }: { steps: string[]; title: string; brief: Brief; onClose: () => void }) {
+  const [i, setI] = useState(-1);
+  const [ready, setReady] = useState<Set<number>>(new Set());
   const [timers, setTimers] = useState<Record<number, { left: number; on: boolean }>>({});
   useEffect(() => {
     let lock: { release: () => void } | undefined;
@@ -61,6 +64,49 @@ function Cook({ steps, title, onClose }: { steps: string[]; title: string; onClo
       document.body.style.overflow = "";
     };
   }, []);
+  const waits = steps.filter((x) => duration(x) > 0).length;
+  if (i < 0)
+    return (
+      <div className="fade fixed inset-0 z-[60] mx-auto flex w-full max-w-[480px] flex-col bg-ink text-white">
+        <div className="relative h-[34%] shrink-0">
+          <Cover recipe={brief.recipe} className="h-full w-full" />
+          <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/30 to-transparent" />
+          <button onClick={onClose} aria-label="Fermer" className="absolute right-5 top-[max(1.25rem,env(safe-area-inset-top))] flex h-10 w-10 items-center justify-center rounded-full bg-white text-ink"><X size={18} /></button>
+          <div className="absolute inset-x-6 bottom-3">
+            <p className="text-sm font-bold text-[#8fe3ae]">👨‍🍳 Le chef est prêt</p>
+            <h2 className="display mt-1 text-[26px] leading-tight">{title}</h2>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-6 pb-4 pt-3">
+          <div className="flex flex-wrap gap-2 text-[13px] font-bold">
+            {brief.recipe.total_min ? <span className="rounded-full bg-white/10 px-3 py-1.5">{brief.recipe.total_min} min</span> : null}
+            <span className="rounded-full bg-white/10 px-3 py-1.5">{steps.length} étapes</span>
+            {waits > 0 && <span className="rounded-full bg-white/10 px-3 py-1.5">{waits} minuteur{waits > 1 ? "s" : ""}</span>}
+            <span className="rounded-full bg-white/10 px-3 py-1.5">{brief.servings} pers.</span>
+          </div>
+          <h3 className="mt-5 text-sm font-bold text-white/60">Sors tout sur le plan de travail</h3>
+          <ul className="mt-2 space-y-1.5">
+            {brief.recipe.ingredients.map((ing, n) => {
+              const on = ready.has(n);
+              return (
+                <li key={n}>
+                  <button aria-pressed={on} onClick={() => setReady((d) => { const s = new Set(d); on ? s.delete(n) : s.add(n); return s; })} className={`flex w-full items-center gap-3 rounded-2xl bg-white/[0.07] px-3 py-2.5 text-left transition ${on ? "opacity-50" : ""}`}>
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-[#8fe3ae] bg-[#8fe3ae] text-ink" : "border-white/30"}`}>{on && <Check size={14} strokeWidth={3} />}</span>
+                    <span className="text-lg" aria-hidden>{emojiFor(ing)}</span>
+                    <span className={`min-w-0 flex-1 truncate font-semibold ${on ? "line-through" : ""}`}>{ing.name}</span>
+                    <span className="nums shrink-0 text-sm text-white/60">{qtyLabel(ing, brief.factor)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-4 text-sm text-white/60">L'écran reste allumé pendant que tu cuisines. Tu avances étape par étape, et les minuteurs se lancent d'un doigt.</p>
+        </div>
+        <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
+          <Btn variant="mustard" className="h-16" onClick={() => setI(0)}><Play size={18} strokeWidth={2.6} className="fill-white" />{ready.size >= brief.recipe.ingredients.length ? "Tout est prêt, c'est parti" : "C'est parti"}</Btn>
+        </div>
+      </div>
+    );
   const last = i === steps.length - 1;
   const total = duration(steps[i]);
   const t = timers[i] || { left: total, on: false };
@@ -101,7 +147,7 @@ function Cook({ steps, title, onClose }: { steps: string[]; title: string; onClo
         )}
       </div>
       <div className="flex gap-3">
-        <button disabled={!i} onClick={() => setI(i - 1)} aria-label="Étape précédente" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-paper/10 disabled:opacity-30"><ChevronLeft size={26} /></button>
+        <button onClick={() => setI(i - 1)} aria-label={i ? "Étape précédente" : "Retour à la préparation"} className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-paper/10 disabled:opacity-30"><ChevronLeft size={26} /></button>
         <Btn variant="mustard" className="h-16" onClick={() => (last ? onClose() : setI(i + 1))}>{last ? "C'est prêt" : "Étape suivante"}{!last && <ChevronRight size={22} />}</Btn>
       </div>
     </div>
@@ -121,6 +167,8 @@ export default function RecipePage() {
   const [menu, setMenu] = useState(false);
   const [cooking, setCooking] = useState(false);
   const [busy, setBusy] = useState("");
+  const [tweak, setTweak] = useState(false);
+  const [ask, setAsk] = useState("");
 
   useEffect(() => {
     if (isDraft && !draft) router.replace("/");
@@ -203,6 +251,8 @@ export default function RecipePage() {
         <h1 className="display mt-3 text-[28px]">{recipe.title}</h1>
         {recipe.author && <p className="mt-1.5 text-sm font-semibold text-muted">D'après @{recipe.author.replace(/^@/, "")}</p>}
         {recipe.summary && <p className="mt-2 text-[15px] leading-relaxed text-muted">{recipe.summary}</p>}
+
+        <button onClick={() => setTweak(true)} className="mt-3 flex items-center gap-2 rounded-full bg-[#e6f2ea] px-3.5 py-2 text-[13px] font-bold text-[#1f4d33] active:scale-95"><Sparkles size={15} />Adapter cette recette avec l'IA</button>
 
         <div role="tablist" aria-label="Parties de la recette" className="mt-4 grid h-11 grid-cols-3 rounded-2xl bg-card p-1 text-center text-sm font-bold">
           {TABS.map((t) => (
@@ -351,7 +401,37 @@ export default function RecipePage() {
           </div>
         </Sheet>
       )}
-      {cooking && <Cook steps={recipe.steps} title={recipe.title} onClose={() => setCooking(false)} />}
+      <Sheet open={tweak} onClose={() => !busy && setTweak(false)} title="Qu'est-ce que tu veux de différent ?">
+        {busy ? (
+          <Simmer label={busy} />
+        ) : (
+          <form className="space-y-3" onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy("Je réécris la recette…");
+            try {
+              const { recipes: out } = await api({ action: "ideas", mode: "variant", servings: recipe.servings, prompt: ask, recipe: { title: recipe.title, summary: recipe.summary, servings: recipe.servings, total_min: recipe.total_min, ingredients: recipe.ingredients.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, group: i.group })), steps: recipe.steps } });
+              if (!out?.[0]) throw new Error("Rien d'exploitable, reformule ta demande.");
+              setDraft(out[0]);
+              setTweak(false);
+              setAsk("");
+              router.push("/recette/apercu");
+            } catch (e: any) {
+              toast(e.message);
+            }
+            setBusy("");
+          }}>
+            <div className="flex flex-wrap gap-2">
+              {["Version végétarienne", "Plus protéiné", "Plus léger", "Sans lactose", "Plus épicé", "Moins cher", "Sans four", "Pour les enfants"].map((t) => (
+                <button type="button" key={t} onClick={() => setAsk((v) => (v ? `${v}, ${t.toLowerCase()}` : t))} className="rounded-full bg-card px-3.5 py-2 text-sm font-bold">{t}</button>
+              ))}
+            </div>
+            <textarea autoFocus rows={3} value={ask} onChange={(e) => setAsk(e.target.value)} maxLength={400} aria-label="Ta demande" placeholder="Remplace le poulet par du tofu, sans crème, et plus relevé" className="w-full rounded-2xl bg-card px-4 py-3.5 font-medium outline-none placeholder:text-muted/80 focus:ring-2 focus:ring-ink" />
+            <Btn variant="mustard" disabled={ask.trim().length < 3}>Créer la variante</Btn>
+            <p className="text-center text-xs font-medium text-muted">La recette d'origine ne bouge pas : tu vois la variante avant de l'enregistrer.</p>
+          </form>
+        )}
+      </Sheet>
+      {cooking && <Cook steps={recipe.steps} title={recipe.title} brief={{ recipe, factor, servings }} onClose={() => setCooking(false)} />}
     </main>
   );
 }
