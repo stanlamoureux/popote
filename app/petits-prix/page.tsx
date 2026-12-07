@@ -7,7 +7,7 @@ import { Btn, emojiFor, RecipeCard } from "@/components/ui";
 import { PRICES_DATE } from "@/lib/packs";
 import { pick, planMemo, scaled } from "@/lib/plan";
 import { useApp, type Draft } from "@/lib/store";
-import { amount, basket, euro, STORES, suggest, type Store } from "@/lib/types";
+import { amount, basket, euro, leftText, STORES, suggest, type Store } from "@/lib/types";
 
 const STYLES: [string, string][] = [["Équilibré", "⚖️"], ["Healthy", "🥗"], ["Protéiné", "💪"], ["Végétarien", "🥦"], ["Rapide", "⚡"], ["Réconfortant", "🍲"], ["Sans four", "🍳"]];
 const CUISINES: [string, string][] = [["Française", "🇫🇷"], ["Italienne", "🇮🇹"], ["Mexicaine", "🇲🇽"], ["Indienne", "🇮🇳"], ["Chinoise", "🇨🇳"], ["Africaine", "🌍"], ["Antillaise", "🌴"], ["Américaine", "🇺🇸"]];
@@ -27,9 +27,10 @@ function Stepper({ label, value, set, min, max }: { label: string; value: number
 
 export default function BudgetPlanner() {
   const router = useRouter();
-  const { api, bank, setDraft, saveDraft, prices, toast } = useApp();
+  const { api, bank, setDraft, saveDraft, prices, shop, setShop, toast } = useApp();
   const memo = planMemo.current;
-  const [store, setStore] = useState<Store>(memo?.store || "carrefour");
+  const store = shop;
+  const setStore = setShop;
   const [budget, setBudget] = useState(memo?.budget || 40);
   const [count, setCount] = useState(5);
   const [people, setPeople] = useState(2);
@@ -78,7 +79,7 @@ export default function BudgetPlanner() {
     setBusy(false);
   }
 
-  const b = plan ? basket(plan.list, prices, plan.store) : null;
+  const b = plan ? basket(plan.list, prices, store) : null;
   const total = b?.total || 0;
   const more = b ? suggest(b.leftovers, bank, prices, plan!.list.map((r) => r.title)) : [];
   const join = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} et ${a[a.length - 1]}` : a[0] || "");
@@ -157,7 +158,7 @@ export default function BudgetPlanner() {
             <div className="ticket">
               <div className="flex items-end justify-between gap-3">
                 <div>
-                  <h2 className="display text-[22px]">Ticket {STORES[plan.store]}</h2>
+                  <h2 className="display text-[22px]">Ticket {STORES[store]}</h2>
                   <p className="mt-1 text-sm font-medium text-muted">{plan.list.length} repas, budget de {plan.budget} €</p>
                 </div>
                 <span className="nums shrink-0 text-[26px] font-extrabold tracking-tight">{euro(total)}</span>
@@ -176,14 +177,14 @@ export default function BudgetPlanner() {
               </ul>
               {b!.leftovers.length > 0 && (
                 <p className="mt-4 rounded-2xl bg-[#e6f2ea] px-3.5 py-3 text-[13px] font-semibold leading-snug text-[#1f4d33]">
-                  À la fin il te reste {join(b!.leftovers.slice(0, 6).map((l) => `${amount(l.left, l.unit)}${l.unit === "piece" ? "" : " de"} ${l.label.toLowerCase()}`))}{b!.leftovers.length > 6 ? ", et quelques fonds de paquets" : ""}.
+                  À la fin il te reste {join(b!.leftovers.slice(0, 6).map(leftText))}{b!.leftovers.length > 6 ? ", et quelques fonds de paquets" : ""}.
                 </p>
               )}
               <p className="mt-3 text-xs leading-relaxed text-muted">
                 Paquets entiers, comme à la caisse.
                 {b!.pantry.length > 0 && <> Du placard, non compté : {join(b!.pantry.map((l) => l.label.toLowerCase()))}.</>}
                 {b!.extras.length > 0 && <> Non chiffrés : {b!.extras.slice(0, 10).join(", ")}.</>}
-                {plan.store === "carrefour" ? <> Prix relevés sur carrefour.fr le {PRICES_DATE}.</> : <> Lidl ne publie pas ses prix en ligne : estimation à 10 % sous Carrefour.</>}
+                {store === "carrefour" ? <> Prix relevés sur carrefour.fr le {PRICES_DATE}.</> : <> Lidl ne publie pas ses prix en ligne : estimation à 10 % sous Carrefour.</>}
               </p>
             </div>
           </section>
@@ -194,7 +195,7 @@ export default function BudgetPlanner() {
           </div>
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
             {plan.list.map((r, i) => (
-              <RecipeCard key={r.title + i} store={plan.store} recipe={{ ...r, folder_id: null, favorite: false, image_url: r.image_url ?? null, source_url: null, source: null, author: null }} onClick={() => { setDraft(r); router.push("/recette/apercu"); }} />
+              <RecipeCard key={r.title + i} store={store} recipe={{ ...r, folder_id: null, favorite: false, image_url: r.image_url ?? null, source_url: null, source: null, author: null }} onClick={() => { setDraft(r); router.push("/recette/apercu"); }} />
             ))}
           </div>
           <Btn variant="mustard" className="mt-4" disabled={saving} onClick={async () => {

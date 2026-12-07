@@ -7,7 +7,7 @@ import { Btn, Cover, emojiFor, Sheet, Simmer } from "@/components/ui";
 import { PRICES_DATE } from "@/lib/packs";
 import { scaled } from "@/lib/plan";
 import { useApp } from "@/lib/store";
-import { amount, basket, euro, qtyLabel, STORES, suggest, type Ingredient, type Recipe, type Store } from "@/lib/types";
+import { amount, basket, euro, leftText, qtyLabel, STORES, suggest, type Ingredient, type Recipe, type Store } from "@/lib/types";
 
 const round = "flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-[0_14px_30px_-16px_rgba(22,24,29,0.5)] active:scale-95";
 const TABS = ["Ticket", "Ingrédients", "Étapes"] as const;
@@ -111,14 +111,13 @@ function Cook({ steps, title, onClose }: { steps: string[]; title: string; onClo
 export default function RecipePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { recipes, bank, folders, prices, draft, loaded, saveDraft, setDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
+  const { recipes, bank, folders, prices, shop: store, setShop: pickStore, draft, loaded, saveDraft, setDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
   const isDraft = id === "apercu";
   const saved = recipes.find((r) => r.id === id);
   const recipe: (Omit<Recipe, "id"> & { id?: string }) | undefined = isDraft && draft ? { ...draft, folder_id: null, favorite: false, image_url: draft.image_url ?? null, source_url: null, source: null, author: null } : saved;
   const [people, setPeople] = useState<number | null>(null);
   const [done, setDone] = useState<Set<number>>(new Set());
   const [tab, setTab] = useState<(typeof TABS)[number]>("Ticket");
-  const [store, setStore] = useState<Store>("carrefour");
   const [menu, setMenu] = useState(false);
   const [cooking, setCooking] = useState(false);
   const [busy, setBusy] = useState("");
@@ -126,12 +125,6 @@ export default function RecipePage() {
   useEffect(() => {
     if (isDraft && !draft) router.replace("/");
   }, [isDraft, draft, router]);
-  useEffect(() => {
-    try {
-      const s = localStorage.getItem("popote-magasin");
-      if (s === "lidl" || s === "carrefour") setStore(s);
-    } catch {}
-  }, []);
   useEffect(() => {
     setPeople(null);
     setDone(new Set());
@@ -168,13 +161,6 @@ export default function RecipePage() {
     const g = groups.find((x) => x.name === ing.group) || (groups.push({ name: ing.group, items: [] }), groups[groups.length - 1]);
     g.items.push({ ing, n });
   });
-  const pickStore = (s: Store) => {
-    setStore(s);
-    try {
-      localStorage.setItem("popote-magasin", s);
-    } catch {}
-  };
-
   async function cover() {
     if (!saved) return;
     setMenu(false);
@@ -250,7 +236,7 @@ export default function RecipePage() {
                 </div>
                 {b.leftovers.length > 0 && (
                   <p className="mt-3 rounded-2xl bg-[#e6f2ea] px-3.5 py-3 text-[13px] font-semibold leading-snug text-[#1f4d33]">
-                    Il te reste {list(b.leftovers.slice(0, 4).map((l) => `${amount(l.left, l.unit)}${l.unit === "piece" ? "" : " de"} ${l.label.toLowerCase()}`))}.{more.length > 0 && <b> {more.length} plat{more.length > 1 ? "s" : ""} possible{more.length > 1 ? "s" : ""} avec, juste en dessous.</b>}
+                    Il te reste {list(b.leftovers.slice(0, 4).map(leftText))}.{more.length > 0 && <b> {more.length} plat{more.length > 1 ? "s" : ""} possible{more.length > 1 ? "s" : ""} avec, juste en dessous.</b>}
                   </p>
                 )}
                 <p className="mt-3 text-xs leading-relaxed text-muted">

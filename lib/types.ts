@@ -142,3 +142,10 @@ export function suggest(leftovers: Line[], bank: Recipe[], prices: Map<string, P
     .sort((a, b) => b.hit - a.hit || a.missing.length - b.missing.length)
     .slice(0, 3);
 }
+
+// "350 g de riz", "4 oeufs" : un reste en toutes lettres.
+export function leftText(l: Line) {
+  const name = l.label.toLowerCase();
+  if (l.unit !== "piece") return `${amount(l.left, l.unit)} ${/^[aeiouyhéèœ]/.test(name) ? "d'" : "de "}${name}`;
+  return `${amount(l.left, l.unit)} ${name}${l.left >= 2 && !/[sx]$/.test(name) && !name.includes(" ") ? "s" : ""}`;
+}

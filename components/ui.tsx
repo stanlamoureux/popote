@@ -97,8 +97,8 @@ type CardRecipe = Recipe | (Omit<Recipe, "id"> & { id?: string });
 
 // rail : carte étroite pour les rangées qui défilent. wide : grande carte photo avec bandeau blanc.
 export function RecipeCard({ recipe, onClick, store, wide, rail, note }: { recipe: CardRecipe; onClick?: () => void; store?: Store; wide?: boolean; rail?: boolean; note?: string }) {
-  const { prices } = useApp();
-  const price = store ? checkout(recipe, prices, store)?.perServing : cheapest(recipe, prices)?.perServing;
+  const { prices, shop } = useApp();
+  const price = checkout(recipe, prices, store || shop)?.perServing;
   const inner = wide ? (
     <>
       <Cover recipe={recipe} className="absolute inset-0 h-full w-full" />

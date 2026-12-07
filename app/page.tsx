@@ -7,10 +7,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Btn, Cover, RecipeCard, Sheet, Simmer } from "@/components/ui";
 import { pick, planMemo, scaled } from "@/lib/plan";
 import { useApp } from "@/lib/store";
-import { basket, euro, suggest, type Recipe } from "@/lib/types";
+import { basket, euro, STORES, suggest, type Recipe } from "@/lib/types";
 
 const FILTERS = ["Pour toi", "Rapide", "Healthy", "Protéiné", "Végétarien", "Réconfortant", "Italienne", "Indienne", "Mexicaine", "Chinoise", "Africaine", "Antillaise", "Française", "Américaine"];
-const HERO = { budget: 40, meals: 5, people: 2, store: "carrefour" as const };
+const HERO = { budget: 40, meals: 5, people: 2 };
 
 // Un tirage stable sur la journée : la sélection ne change pas à chaque affichage.
 function daily(salt = 0) {
@@ -41,7 +41,7 @@ function Pile({ href, name, list }: { href: string; name: string; list: Recipe[]
 
 export default function Home() {
   const router = useRouter();
-  const { recipes, bank, folders, prices, loaded, addFolder, setAddOpen, setDraft, toast } = useApp();
+  const { recipes, bank, folders, prices, shop, loaded, addFolder, setAddOpen, setDraft, toast } = useApp();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState(FILTERS[0]);
   const [hello, setHello] = useState("Bonjour");
@@ -61,11 +61,11 @@ export default function Home() {
   // Le menu du jour : cinq dîners pour deux dans 40 euros, avec ce qu'il reste à la caisse.
   const hero = useMemo(() => {
     if (!bank.length || !prices.size) return null;
-    const list = pick(bank, prices, HERO.store, HERO.people, HERO.meals, HERO.budget, [], daily());
+    const list = pick(bank, prices, shop, HERO.people, HERO.meals, HERO.budget, [], daily());
     if (list.length < 3) return null;
-    const b = basket(list, prices, HERO.store);
+    const b = basket(list, prices, shop);
     return { list, left: HERO.budget - b.total, more: suggest(b.leftovers, bank, prices, list.map((r) => r.title)).length, cover: list.find((r) => r.image_url) || list[0] };
-  }, [bank, prices]);
+  }, [bank, prices, shop]);
   const shelf = useMemo(() => {
     const rand = daily(7);
     const pool = filter === FILTERS[0] ? bank : bank.filter((r) => (filter === "Rapide" ? r.tags?.includes("Rapide") || (r.total_min || 99) <= 25 : r.tags?.includes(filter)));
@@ -115,12 +115,12 @@ export default function Home() {
 
           {hero && filter === FILTERS[0] && (
             <div className="mt-4 px-5">
-              <Link href="/petits-prix" onClick={() => (planMemo.current = { store: HERO.store, budget: HERO.budget, list: hero.list })} className="card-photo relative block h-[210px] overflow-hidden rounded-[1.9rem] bg-[#cfe3d4]">
+              <Link href="/petits-prix" onClick={() => (planMemo.current = { store: shop, budget: HERO.budget, list: hero.list })} className="card-photo relative block h-[210px] overflow-hidden rounded-[1.9rem] bg-[#cfe3d4]">
                 <Cover recipe={hero.cover} className="absolute inset-0 h-full w-full" />
                 <span className="absolute left-4 top-4 rounded-full bg-white px-3 py-1.5 text-[13px] font-extrabold text-mustard">Budget {HERO.budget} €</span>
                 <span className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-[1.25rem] bg-white px-4 py-3">
                   <span className="min-w-0">
-                    <span className="block text-[17px] font-extrabold tracking-tight">{hero.list.length} dîners pour {HERO.people} chez Carrefour</span>
+                    <span className="block text-[17px] font-extrabold tracking-tight">{hero.list.length} dîners pour {HERO.people} chez {STORES[shop]}</span>
                     <span className="mt-0.5 block text-[13px] font-semibold text-muted">Il te restera {euro(Math.max(0, hero.left))}{hero.more ? ` et ${hero.more} plat${hero.more > 1 ? "s" : ""} de plus` : ""}</span>
                   </span>
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard text-white"><ArrowRight size={20} strokeWidth={2.4} /></span>

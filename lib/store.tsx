@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BANK, dbFor, space, supabase } from "./supabase";
-import { withPacks, type Folder, type PriceItem, type Recipe } from "./types";
+import { withPacks, type Folder, type PriceItem, type Recipe, type Store } from "./types";
 
 export type Draft = Omit<Recipe, "id" | "folder_id" | "favorite" | "image_url" | "source_url" | "source" | "author" | "tags"> & { image_url?: string | null };
 
@@ -12,6 +12,8 @@ type Ctx = {
   bank: Recipe[];
   folders: Folder[];
   prices: Map<string, PriceItem>;
+  shop: Store;
+  setShop: (s: Store) => void;
   draft: Draft | null;
   setDraft: (d: Draft | null) => void;
   addOpen: boolean;
@@ -35,11 +37,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bank, setBank] = useState<Recipe[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
+  const [shop, setShopState] = useState<Store>("carrefour");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
+    try {
+      if (localStorage.getItem("popote-magasin") === "lidl") setShopState("lidl");
+    } catch {}
     document.querySelector('link[rel="manifest"]')?.setAttribute("href", `/api/manifest?espace=${space}`);
     // Au retour dans l'appli (après un partage depuis Insta par exemple), on recharge les recettes.
     const refresh = () => {
@@ -64,6 +70,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", refresh);
       clearInterval(timer);
     };
+  }, []);
+
+  const setShop = useCallback((v: Store) => {
+    setShopState(v);
+    try {
+      localStorage.setItem("popote-magasin", v);
+    } catch {}
   }, []);
 
   const toast = useCallback((msg: string) => {
@@ -93,6 +106,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       bank,
       folders,
       prices: new Map(priceList.map((p) => [p.key, p])),
+      shop,
+      setShop,
       draft,
       setDraft,
       addOpen,
@@ -133,7 +148,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await supabase.from("popote_folders").delete().eq("id", id);
       },
     };
-  }, [loaded, recipes, bank, folders, priceList, draft, addOpen, toast, api]);
+  }, [loaded, recipes, bank, folders, priceList, shop, setShop, draft, addOpen, toast, api]);
 
   return (
     <AppCtx.Provider value={value}>
