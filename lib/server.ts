@@ -11,7 +11,7 @@ const IMAGE_MODEL = process.env.IMAGE_MODEL || "openai/gpt-image-2";
 const key = (v?: string) => (v || "").trim().split(/\s+/)[0] || undefined;
 const CLAUDE_KEY = key(process.env.ANTHROPIC_API_KEY || process.env.anthropic_api_key);
 const GEMINI_KEY = key(process.env.GEMINI_API_KEY || process.env.gemini_api_key);
-const KIE_KEY = key(process.env.KIE_API_KEY || process.env.kie_api_key);
+const KIE_KEY = key(process.env.KIE_API_KEY || process.env.kie_api_key || process.env.kieai || process.env.KIEAI || process.env.KIE_AI || process.env.kie_ai || process.env.kie || process.env.KIE);
 export const hasKie = Boolean(KIE_KEY);
 
 // Pas de compte : le code d'espace sert de clé. popote_hit() compte les appels du jour et coupe au-delà du plafond.
@@ -132,7 +132,19 @@ export function clean(raw: any, items: PriceItem[]) {
   };
 }
 
-export async function storeImage(db: SupabaseClient, uid: string, data: Uint8Array, type: string) {
+// Les photos sont ramenées à 900 px de large : elles s'affichent vite dans les grilles.
+async function slim(data: Uint8Array, type: string) {
+  try {
+    const sharp = (await import("sharp")).default;
+    const out = await sharp(data).rotate().resize({ width: 900, withoutEnlargement: true }).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
+    return { data: new Uint8Array(out), type: "image/jpeg" };
+  } catch {
+    return { data, type };
+  }
+}
+
+export async function storeImage(db: SupabaseClient, uid: string, raw: Uint8Array, rawType: string) {
+  const { data, type } = await slim(raw, rawType);
   const ok = ["image/jpeg", "image/png", "image/webp"].includes(type) ? type : "image/jpeg";
   const path = `${uid}/${crypto.randomUUID()}.${ok.split("/")[1].replace("jpeg", "jpg")}`;
   const { error } = await db.storage.from("popote").upload(path, data, { contentType: ok, cacheControl: "31536000" });
@@ -165,7 +177,10 @@ async function kieImage(prompt: string) {
 }
 
 export async function drawCover(title: string, summary: string) {
-  if (KIE_KEY) return kieImage(`Photo culinaire réaliste et appétissante de : ${title}. ${summary} Plat dressé dans une assiette sur une table, vue de trois quarts, lumière naturelle douce, faible profondeur de champ. Aucun texte, aucun logo, aucune personne.`);
+  if (KIE_KEY)
+    return kieImage(
+      `Photographie culinaire professionnelle, ultra réaliste, d'un plat fait maison : ${title}. ${summary} Une seule assiette généreuse, cadrée serrée, vue de trois quarts à 45 degrés, posée sur un plan de travail en bois clair ou en pierre. Lumière naturelle de fenêtre sur le côté, ombres douces, faible profondeur de champ, textures nettes et appétissantes, couleurs naturelles non saturées. Style magazine de cuisine, photo prise au reflex 50 mm. Aucun texte, aucun logo, aucune main, aucune personne, pas de rendu 3D ni d'illustration.`
+    );
   const { images } = await generateImage({
     model: IMAGE_MODEL,
     prompt: `Photo culinaire réaliste et appétissante de : ${title}. ${summary} Plat dressé dans une assiette sur une table, vue de trois quarts, lumière naturelle douce, faible profondeur de champ. Aucun texte, aucun logo, aucune personne.`,
@@ -173,4 +188,16 @@ export async function drawCover(title: string, summary: string) {
   });
   const img = images[0];
   return { data: Buffer.from(img.base64, "base64") as Uint8Array, type: img.mediaType || "image/png" };
+}
+
+// Diagnostic : dit si Kie accepte la clé depuis nos serveurs, sans jamais montrer la clé.
+export async function kieCheck() {
+  if (!KIE_KEY) return "clé absente";
+  try {
+    const r = await fetch("https://api.kie.ai/api/v1/chat/credit", { headers: { authorization: `Bearer ${KIE_KEY}` } });
+    const j = await r.json().catch(() => null);
+    return `réponse ${r.status} ${j?.code ?? ""} ${String(j?.msg ?? "").slice(0, 160)} crédits : ${j?.data ?? "?"}`;
+  } catch (e) {
+    return `injoignable : ${e instanceof Error ? e.message : e}`;
+  }
 }

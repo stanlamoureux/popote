@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { askJSON, catalog, clean, drawCover, hasKie, rules, spaceClient, storeImage } from "@/lib/server";
+import { askJSON, catalog, clean, drawCover, hasKie, kieCheck, rules, spaceClient, storeImage } from "@/lib/server";
 import { BANK } from "@/lib/supabase";
 
 export const maxDuration = 300;
@@ -11,6 +11,7 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const theme = (q.get("theme") || "plats du quotidien, simples et pas chers").slice(0, 300);
   const n = Math.min(10, Math.max(1, Number(q.get("n")) || 8));
+  if (q.get("test")) return new Response(`Kie : ${await kieCheck()}`, { headers: { "content-type": "text/plain; charset=utf-8" } });
   const auth = await spaceClient(BANK);
   if (!auth) return new Response("Plafond du jour atteint.", { status: 429 });
   const { db } = auth;
