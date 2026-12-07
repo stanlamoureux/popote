@@ -1,13 +1,17 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FolderInput, Heart, ImagePlus, Minus, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FolderInput, Heart, ImagePlus, Minus, Play, Plus, Trash2, X } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Btn, Cover, emojiFor, PriceTag, Sheet, Simmer } from "@/components/ui";
+import { Btn, Cover, emojiFor, Sheet, Simmer } from "@/components/ui";
+import { PRICES_DATE } from "@/lib/packs";
+import { scaled } from "@/lib/plan";
 import { useApp } from "@/lib/store";
-import { euro, qtyLabel, recipeCost, STORES, type Ingredient, type Recipe, type Store } from "@/lib/types";
+import { amount, basket, euro, qtyLabel, STORES, suggest, type Ingredient, type Recipe, type Store } from "@/lib/types";
 
-const round = "flex h-11 w-11 items-center justify-center rounded-full bg-card/95 shadow-sm backdrop-blur";
+const round = "flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-[0_14px_30px_-16px_rgba(22,24,29,0.5)] active:scale-95";
+const TABS = ["Ticket", "Ingrédients", "Étapes"] as const;
+const list = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} et ${a[a.length - 1]}` : a[0] || "");
 
 // Repère une durée dans une étape ("20 minutes", "1 h", "30 secondes") pour proposer un minuteur.
 function duration(step: string) {
@@ -107,12 +111,14 @@ function Cook({ steps, title, onClose }: { steps: string[]; title: string; onClo
 export default function RecipePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { recipes, folders, prices, draft, loaded, saveDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
+  const { recipes, bank, folders, prices, draft, loaded, saveDraft, setDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
   const isDraft = id === "apercu";
   const saved = recipes.find((r) => r.id === id);
   const recipe: (Omit<Recipe, "id"> & { id?: string }) | undefined = isDraft && draft ? { ...draft, folder_id: null, favorite: false, image_url: draft.image_url ?? null, source_url: null, source: null, author: null } : saved;
   const [people, setPeople] = useState<number | null>(null);
   const [done, setDone] = useState<Set<number>>(new Set());
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Ticket");
+  const [store, setStore] = useState<Store>("carrefour");
   const [menu, setMenu] = useState(false);
   const [cooking, setCooking] = useState(false);
   const [busy, setBusy] = useState("");
@@ -120,6 +126,18 @@ export default function RecipePage() {
   useEffect(() => {
     if (isDraft && !draft) router.replace("/");
   }, [isDraft, draft, router]);
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem("popote-magasin");
+      if (s === "lidl" || s === "carrefour") setStore(s);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    setPeople(null);
+    setDone(new Set());
+    setTab("Ticket");
+    window.scrollTo(0, 0);
+  }, [recipe?.title]);
 
   if (!recipe)
     return (
@@ -137,18 +155,25 @@ export default function RecipePage() {
 
   const servings = people ?? recipe.servings;
   const factor = servings / recipe.servings;
-  const costs = (Object.keys(STORES) as Store[]).map((s) => ({ store: s, cost: recipeCost(recipe, prices, s) })).filter((c) => c.cost);
-  const best = costs.length ? Math.min(...costs.map((c) => c.cost!.perServing)) : 0;
-  const cheap = costs.find((c) => c.cost!.perServing === best)?.store;
+  const view = { ingredients: recipe.ingredients.map((i) => ({ ...i, base: i.base == null ? null : i.base * factor })) };
+  const b = basket([view], prices, store);
+  const priced = b.buy.length > 0;
+  const more = suggest(b.leftovers, bank, prices, [recipe.title]);
   const priceOf = (ing: Ingredient) => {
-    const p = cheap && ing.key ? prices.get(ing.key) : undefined;
-    return p && ing.base ? (p.unit === "piece" ? ing.base : ing.base / 1000) * p[cheap!] * factor : null;
+    const p = ing.key ? prices.get(ing.key) : undefined;
+    return p && ing.base ? (p.unit === "piece" ? ing.base : ing.base / 1000) * p[store] * factor : null;
   };
   const groups: { name: string; items: { ing: Ingredient; n: number }[] }[] = [];
   recipe.ingredients.forEach((ing, n) => {
     const g = groups.find((x) => x.name === ing.group) || (groups.push({ name: ing.group, items: [] }), groups[groups.length - 1]);
     g.items.push({ ing, n });
   });
+  const pickStore = (s: Store) => {
+    setStore(s);
+    try {
+      localStorage.setItem("popote-magasin", s);
+    } catch {}
+  };
 
   async function cover() {
     if (!saved) return;
@@ -164,109 +189,153 @@ export default function RecipePage() {
   }
 
   return (
-    <main className="pb-32">
+    <main className="pb-28">
       <div className="relative">
-        <Cover recipe={recipe} className="aspect-[5/4] max-h-[430px] w-full" />
-        <div className="absolute inset-x-4 top-[max(1rem,env(safe-area-inset-top))] flex justify-between">
-          <button onClick={() => (history.length > 1 ? router.back() : router.push("/"))} aria-label="Retour" className={round}><ChevronLeft size={22} /></button>
-          {saved && <button onClick={() => setMenu(true)} aria-label="Options de la recette" className={round}><Ellipsis size={22} /></button>}
+        <Cover recipe={recipe} className="h-[300px] w-full" />
+        <div className="absolute inset-x-5 top-[max(1.25rem,env(safe-area-inset-top))] flex justify-between">
+          <button onClick={() => (history.length > 1 ? router.back() : router.push("/"))} aria-label="Retour" className={round}><ChevronLeft size={22} strokeWidth={2.4} /></button>
+          {saved && (
+            <div className="flex gap-2">
+              <button aria-pressed={saved.favorite} aria-label={saved.favorite ? "Retirer des préférées" : "Ajouter aux préférées"} onClick={() => updateRecipe(saved.id, { favorite: !saved.favorite })} className={round}><Heart size={20} strokeWidth={2.2} className={saved.favorite ? "fill-tomato text-tomato" : ""} /></button>
+              <button onClick={() => setMenu(true)} aria-label="Ranger et modifier" className={round}><Ellipsis size={22} /></button>
+            </div>
+          )}
         </div>
-        {busy && <div className="absolute inset-0 flex items-center justify-center bg-paper/85"><Simmer label={busy} /></div>}
+        {busy && <div className="absolute inset-0 flex items-center justify-center bg-white/85"><Simmer label={busy} /></div>}
       </div>
 
-      <div className="relative -mt-8 rounded-t-[2rem] bg-paper px-5 pt-7">
-        {recipe.author && <p className="mb-2 text-sm font-bold text-muted">D'après @{recipe.author.replace(/^@/, "")}</p>}
-        <h1 className="display text-[34px]">{recipe.title}</h1>
-        {recipe.summary && <p className="mt-3 leading-relaxed text-muted">{recipe.summary}</p>}
-        <dl className="mt-5 grid grid-cols-3 divide-x divide-line rounded-3xl bg-card py-3.5 text-center">
-          {[
-            ["Temps", recipe.total_min ? `${recipe.total_min} min` : "–"],
-            ["Niveau", recipe.difficulty || "–"],
-            ["Ingrédients", String(recipe.ingredients.length)],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <dd className="display nums text-xl">{v}</dd>
-              <dt className="mt-1 text-xs font-semibold text-muted">{k}</dt>
-            </div>
-          ))}
-        </dl>
+      <div className="relative -mt-8 rounded-t-[2rem] bg-paper px-5 pt-5">
+        <div className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
+          {recipe.total_min ? <span className="nums rounded-full bg-card px-3 py-1.5">{recipe.total_min} min</span> : null}
+          {recipe.difficulty && <span className="rounded-full bg-card px-3 py-1.5">{recipe.difficulty}</span>}
+          <span className="flex items-center rounded-full bg-card">
+            <button aria-label="Une personne de moins" disabled={servings <= 1} onClick={() => setPeople(servings - 1)} className="flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-30"><Minus size={14} strokeWidth={2.6} /></button>
+            <span className="nums px-0.5">{servings} personne{servings > 1 ? "s" : ""}</span>
+            <button aria-label="Une personne de plus" disabled={servings >= 20} onClick={() => setPeople(servings + 1)} className="flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-30"><Plus size={14} strokeWidth={2.6} /></button>
+          </span>
+        </div>
+        <h1 className="display mt-3 text-[28px]">{recipe.title}</h1>
+        {recipe.author && <p className="mt-1.5 text-sm font-semibold text-muted">D'après @{recipe.author.replace(/^@/, "")}</p>}
+        {recipe.summary && <p className="mt-2 text-[15px] leading-relaxed text-muted">{recipe.summary}</p>}
 
-        {costs.length > 0 && (
-          <section className="ticket-wrap mt-5" aria-label="Prix estimé du panier">
-            <div className="ticket">
-              <div className="flex items-baseline justify-between">
-                <h2 className="display text-xl">Coût de la recette</h2>
-                <span className="text-xs font-semibold text-muted">pour {recipe.servings} pers.</span>
-              </div>
-              {costs.map(({ store, cost }) => (
-                <div key={store} className="mt-3.5 flex items-end gap-2">
-                  <span className="font-bold">{STORES[store]}</span>
-                  <span className="leader" />
-                  <span className="nums pb-px text-sm font-semibold text-muted">{euro(cost!.total)}</span>
-                  {cost!.perServing === best ? <PriceTag amount={cost!.perServing} note="/pers." /> : <b className="display nums px-1">{euro(cost!.perServing)}<span className="text-[11px] font-semibold"> /pers.</span></b>}
+        <div role="tablist" aria-label="Parties de la recette" className="mt-4 grid h-11 grid-cols-3 rounded-2xl bg-card p-1 text-center text-sm font-bold">
+          {TABS.map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className="rounded-xl text-muted transition">{t}</button>
+          ))}
+        </div>
+
+        {tab === "Ticket" && (
+          <div className="fade">
+            {priced ? (
+              <section className="mt-3.5 rounded-[1.5rem] border border-line p-4" aria-label="Ticket de caisse">
+                <div className="mb-3.5 grid grid-cols-2 gap-1 rounded-xl bg-card p-1 text-center text-[13px] font-bold" role="group" aria-label="Magasin">
+                  {(Object.keys(STORES) as Store[]).map((s) => (
+                    <button key={s} aria-pressed={store === s} onClick={() => pickStore(s)} className={`h-8 rounded-lg transition ${store === s ? "bg-ink text-white" : "text-muted"}`}>{STORES[s]}</button>
+                  ))}
                 </div>
-              ))}
-              <p className="mt-4 text-xs text-muted">Coût des quantités utilisées ({costs[0].cost!.matched} ingrédients chiffrés sur {costs[0].cost!.count}), pas le prix des paquets entiers à la caisse. Le détail est sous chaque ingrédient.</p>
-            </div>
+                <ul className="space-y-2.5">
+                  {b.buy.map((l) => (
+                    <li key={l.key} className="flex items-baseline gap-2 text-sm">
+                      <span className="font-bold">{l.label}</span>
+                      <span className="min-w-0 truncate font-medium text-muted">{l.detail}</span>
+                      <span className="leader" />
+                      <b className="nums shrink-0">{euro(l.cost)}</b>
+                    </li>
+                  ))}
+                </ul>
+                <div className="my-3.5 h-px bg-line" />
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold">À la caisse chez {STORES[store]}</span>
+                  <span className="nums text-2xl font-extrabold tracking-tight">{euro(b.total)}</span>
+                </div>
+                {b.leftovers.length > 0 && (
+                  <p className="mt-3 rounded-2xl bg-[#e6f2ea] px-3.5 py-3 text-[13px] font-semibold leading-snug text-[#1f4d33]">
+                    Il te reste {list(b.leftovers.slice(0, 4).map((l) => `${amount(l.left, l.unit)}${l.unit === "piece" ? "" : " de"} ${l.label.toLowerCase()}`))}.{more.length > 0 && <b> {more.length} plat{more.length > 1 ? "s" : ""} possible{more.length > 1 ? "s" : ""} avec, juste en dessous.</b>}
+                  </p>
+                )}
+                <p className="mt-3 text-xs leading-relaxed text-muted">
+                  Tu paies les paquets entiers ; ce que la recette utilise vraiment vaut {euro(b.used)}.
+                  {b.pantry.length > 0 && <> Du placard, non compté : {list(b.pantry.map((l) => l.label.toLowerCase()))}.</>}
+                  {b.extras.length > 0 && <> Non chiffrés : {b.extras.slice(0, 6).join(", ")}.</>}
+                  {store === "carrefour" ? <> Prix relevés sur carrefour.fr le {PRICES_DATE}.</> : <> Lidl ne publie pas ses prix en ligne : estimation à 10 % sous Carrefour.</>}
+                </p>
+              </section>
+            ) : (
+              <p className="mt-3.5 rounded-[1.5rem] border border-line p-4 text-sm font-semibold text-muted">Je n'ai pas reconnu assez d'ingrédients pour chiffrer cette recette.</p>
+            )}
+            {more.length > 0 && (
+              <section className="mt-6">
+                <h2 className="display text-xl">Avec les restes</h2>
+                <ul className="mt-3 space-y-2.5">
+                  {more.map(({ recipe: r, missing }) => (
+                    <li key={r.id}>
+                      <button onClick={() => { setDraft(scaled(r)); router.push("/recette/apercu"); }} className="flex w-full items-center gap-3 rounded-[1.25rem] bg-card p-2.5 pr-4 text-left active:opacity-80">
+                        <Cover recipe={r} className="h-16 w-16 shrink-0 rounded-2xl" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-bold">{r.title}</span>
+                          <span className="mt-0.5 line-clamp-2 block text-[13px] font-semibold text-muted">{missing.length ? `Il manque ${list(missing.slice(0, 3))}${missing.length > 3 ? "…" : ""}` : "Tu as déjà tout"}</span>
+                        </span>
+                        <ChevronRight size={18} className="shrink-0 text-muted" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+
+        {tab === "Ingrédients" && (
+          <section className="fade mt-1">
+            {groups.map((g) => (
+              <div key={g.name} className="mt-3.5">
+                {g.name && <h3 className="mb-2 text-sm font-bold text-muted">{g.name}</h3>}
+                <ul className="space-y-2">
+                  {g.items.map(({ ing, n }) => {
+                    const on = done.has(n);
+                    return (
+                      <li key={n}>
+                        <button aria-pressed={on} onClick={() => setDone((d) => { const s = new Set(d); on ? s.delete(n) : s.add(n); return s; })} className={`flex w-full items-center gap-3 rounded-2xl bg-card p-2.5 pr-4 text-left transition ${on ? "opacity-45" : ""}`}>
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-2xl" aria-hidden>{emojiFor(ing)}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className={`block font-bold leading-tight ${on ? "line-through" : ""}`}>{ing.name}</span>
+                            <span className="nums mt-0.5 block text-sm font-medium text-muted">{qtyLabel(ing, factor) || "à doser"}{priceOf(ing) != null && <> · {euro(priceOf(ing)!)}</>}</span>
+                          </span>
+                          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-mustard bg-mustard text-white" : "border-ink/15"}`}>{on && <Check size={14} strokeWidth={3} />}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+            <p className="mt-3 text-xs text-muted">Coche ce que tu as déjà. Le prix à côté de chaque ingrédient est celui de la quantité utilisée.</p>
           </section>
         )}
 
-        <section className="mt-8">
-          <div className="flex items-center justify-between">
-            <h2 className="display text-2xl">Ingrédients</h2>
-            <div className="flex items-center gap-1 rounded-full bg-card p-1">
-              <button aria-label="Une personne de moins" disabled={servings <= 1} onClick={() => setPeople(servings - 1)} className="flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-30"><Minus size={16} /></button>
-              <span className="nums min-w-[4.5rem] text-center text-sm font-bold">{servings} pers.</span>
-              <button aria-label="Une personne de plus" disabled={servings >= 20} onClick={() => setPeople(servings + 1)} className="flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-30"><Plus size={16} /></button>
-            </div>
-          </div>
-          {groups.map((g) => (
-            <div key={g.name} className="mt-4">
-              {g.name && <h3 className="mb-2 font-bold text-muted">{g.name}</h3>}
-              <ul className="space-y-2">
-                {g.items.map(({ ing, n }) => {
-                  const on = done.has(n);
-                  return (
-                    <li key={n}>
-                      <button aria-pressed={on} onClick={() => setDone((d) => { const s = new Set(d); on ? s.delete(n) : s.add(n); return s; })} className={`flex w-full items-center gap-3 rounded-2xl bg-card p-2.5 pr-4 text-left transition ${on ? "opacity-45" : ""}`}>
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-paper text-2xl" aria-hidden>{emojiFor(ing)}</span>
-                        <span className="min-w-0 flex-1">
-                          <span className={`block font-bold leading-tight ${on ? "line-through" : ""}`}>{ing.name}</span>
-                          <span className="nums mt-0.5 block text-sm text-muted">{qtyLabel(ing, factor) || "à doser"}{priceOf(ing) != null && <b className="text-ink"> · {euro(priceOf(ing)!)}</b>}</span>
-                        </span>
-                        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-parsley bg-parsley text-white" : "border-line"}`}>{on && <Check size={14} strokeWidth={3} />}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </section>
-
-        <section className="mt-8">
-          <h2 className="display text-2xl">Préparation</h2>
-          <ol className="mt-4 space-y-2.5">
+        {tab === "Étapes" && (
+          <ol className="fade mt-3.5 space-y-2.5">
             {recipe.steps.map((s, n) => (
-              <li key={n} className="flex gap-3.5 rounded-3xl bg-card p-4">
-                <span className="display nums flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mustard text-sm">{n + 1}</span>
-                <p className="pt-0.5 leading-relaxed">{s}</p>
+              <li key={n} className="flex gap-3.5 rounded-[1.25rem] bg-card p-4">
+                <span className="nums flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-mustard text-sm font-extrabold text-white">{n + 1}</span>
+                <p className="text-[15px] leading-relaxed">{s}</p>
               </li>
             ))}
           </ol>
-        </section>
+        )}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 mx-auto flex w-full max-w-[480px] gap-3 bg-gradient-to-t from-paper via-paper to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+      <div className="fixed inset-x-0 bottom-0 z-40 mx-auto flex w-full max-w-[480px] items-center gap-3 bg-gradient-to-t from-paper via-paper to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+        {priced && (
+          <div className="shrink-0 px-1.5">
+            <span className="block text-xs font-semibold text-muted">Par personne</span>
+            <span className="nums block text-lg font-extrabold leading-tight">{euro(b.total / servings)}</span>
+          </div>
+        )}
         {saved ? (
-          <>
-            <button aria-pressed={saved.favorite} aria-label="Favori" onClick={() => updateRecipe(saved.id, { favorite: !saved.favorite })} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-card">
-              <Heart size={22} className={saved.favorite ? "fill-tomato text-tomato" : ""} />
-            </button>
-            <Btn onClick={() => setCooking(true)} disabled={!recipe.steps.length}>Démarrer la recette</Btn>
-          </>
+          <Btn variant="mustard" className="h-[60px]" onClick={() => setCooking(true)} disabled={!recipe.steps.length}><Play size={17} strokeWidth={2.6} className="fill-white" />Démarrer la recette</Btn>
         ) : (
-          <Btn variant="mustard" disabled={!!busy} onClick={async () => {
+          <Btn variant="mustard" className="h-[60px]" disabled={!!busy} onClick={async () => {
             setBusy("J'enregistre…");
             try {
               const r = await saveDraft(draft!);

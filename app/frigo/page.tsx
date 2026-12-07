@@ -62,7 +62,7 @@ export default function Fridge() {
       ) : list ? (
         <section className="mt-8">
           <h2 className="display mb-3 text-2xl">Avec ce que tu as</h2>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-5">
             {list.map((r, i) => (
               <RecipeCard key={i} recipe={{ ...r, folder_id: null, favorite: false, image_url: null, source_url: null, source: null, author: null }} onClick={() => { setDraft(r); router.push("/recette/apercu"); }} />
             ))}

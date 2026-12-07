@@ -1,14 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { space, supabase } from "./supabase";
-import type { Folder, PriceItem, Recipe } from "./types";
+import { BANK, dbFor, space, supabase } from "./supabase";
+import { withPacks, type Folder, type PriceItem, type Recipe } from "./types";
 
 export type Draft = Omit<Recipe, "id" | "folder_id" | "favorite" | "image_url" | "source_url" | "source" | "author" | "tags"> & { image_url?: string | null };
 
 type Ctx = {
   loaded: boolean;
   recipes: Recipe[];
+  bank: Recipe[];
   folders: Folder[];
   prices: Map<string, PriceItem>;
   draft: Draft | null;
@@ -31,6 +32,7 @@ export const useApp = () => useContext(AppCtx)!;
 export function AppProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [bank, setBank] = useState<Recipe[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -53,9 +55,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ]).then(([r, f, p]) => {
       setRecipes((r.data as Recipe[]) || []);
       setFolders((f.data as Folder[]) || []);
-      setPriceList(((p.data as PriceItem[]) || []).map((x) => ({ ...x, carrefour: Number(x.carrefour), lidl: Number(x.lidl) })));
+      setPriceList(withPacks(p.data || []));
       setLoaded(true);
     });
+    // La banque de recettes partagée, avec ses photos.
+    dbFor(BANK).from("popote_recipes").select("*").order("created_at").then((r) => setBank((r.data as Recipe[]) || []));
     return () => {
       document.removeEventListener("visibilitychange", refresh);
       clearInterval(timer);
@@ -86,6 +90,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return {
       loaded,
       recipes,
+      bank,
       folders,
       prices: new Map(priceList.map((p) => [p.key, p])),
       draft,
@@ -128,7 +133,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await supabase.from("popote_folders").delete().eq("id", id);
       },
     };
-  }, [loaded, recipes, folders, priceList, draft, addOpen, toast, api]);
+  }, [loaded, recipes, bank, folders, priceList, draft, addOpen, toast, api]);
 
   return (
     <AppCtx.Provider value={value}>

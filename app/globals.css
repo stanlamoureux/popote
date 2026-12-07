@@ -375,3 +375,18 @@ nav > button {
   background: linear-gradient(100deg, #eef0ec 30%, #fafbf9 50%, #eef0ec 70%);
   background-size: 220% 100%;
 }
+
+/* Rangées qui défilent sans barre visible. */
+.rail {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-inline: 1.25rem;
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+[role="tab"][aria-selected="true"] {
+  background: #fff;
+  color: #16181d;
+  box-shadow: 0 4px 10px -6px rgba(22, 24, 29, 0.4);
+}

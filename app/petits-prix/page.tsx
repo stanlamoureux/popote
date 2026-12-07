@@ -3,46 +3,23 @@
 import { Minus, Plus, Shuffle, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Btn, emojiFor, PriceTag, RecipeCard } from "@/components/ui";
+import { Btn, emojiFor, RecipeCard } from "@/components/ui";
+import { PRICES_DATE } from "@/lib/packs";
+import { pick, planMemo, scaled } from "@/lib/plan";
 import { useApp, type Draft } from "@/lib/store";
-import { BANK, dbFor } from "@/lib/supabase";
-import { euro, recipeCost, STORES, type PriceItem, type Recipe, type Store } from "@/lib/types";
+import { amount, basket, euro, STORES, suggest, type Store } from "@/lib/types";
 
 const STYLES: [string, string][] = [["Équilibré", "⚖️"], ["Healthy", "🥗"], ["Protéiné", "💪"], ["Végétarien", "🥦"], ["Rapide", "⚡"], ["Réconfortant", "🍲"], ["Sans four", "🍳"]];
 const CUISINES: [string, string][] = [["Française", "🇫🇷"], ["Italienne", "🇮🇹"], ["Mexicaine", "🇲🇽"], ["Indienne", "🇮🇳"], ["Chinoise", "🇨🇳"], ["Africaine", "🌍"], ["Antillaise", "🌴"], ["Américaine", "🇺🇸"]];
 const WAITING = ["Je parcours les rayons…", "Je compare les prix au kilo…", "Je compose des assiettes équilibrées…", "Je vérifie que ça rentre dans le budget…", "J'écris la liste de courses…"];
-let memo: { store: Store; budget: number; list: Draft[] } | null = null;
-let bankCache: Recipe[] | null = null;
-
-// Choisit n recettes de la banque qui tiennent dans le budget, mises à l'échelle pour le nombre de personnes.
-function pick(bank: Recipe[], prices: Map<string, PriceItem>, store: Store, people: number, n: number, budget: number, styles: string[]) {
-  const pool = bank
-    .map((r) => {
-      const f = people / r.servings;
-      const draft: Draft = { title: r.title, summary: r.summary, total_min: r.total_min, servings: people, difficulty: r.difficulty, steps: r.steps, image_url: r.image_url, ingredients: r.ingredients.map((i) => ({ ...i, qty: i.qty == null ? null : i.qty * f, base: i.base == null ? null : i.base * f })) };
-      return { draft, cost: recipeCost(draft, prices, store)?.total || 0, fit: styles.filter((s) => r.tags?.includes(s)).length * 2 + Math.random() };
-    })
-    .filter((x) => x.cost > 0)
-    .sort((a, b) => b.fit - a.fit);
-  const out: typeof pool = [];
-  let left = budget;
-  const take = (x: (typeof pool)[number]) => {
-    out.push(x);
-    left -= x.cost;
-  };
-  for (const x of pool) if (out.length < n && x.cost <= (budget / n) * 1.3 && x.cost <= left) take(x);
-  for (const x of [...pool].sort((a, b) => a.cost - b.cost)) if (out.length < n && !out.includes(x) && x.cost <= left) take(x);
-  return out.map((x) => x.draft);
-}
-
 function Stepper({ label, value, set, min, max }: { label: string; value: number; set: (n: number) => void; min: number; max: number }) {
   return (
-    <div className="flex flex-1 items-center justify-between rounded-2xl bg-card py-2 pl-4 pr-2">
-      <span className="text-sm font-bold">{label}</span>
+    <div className="flex min-w-0 flex-1 items-center justify-between rounded-2xl bg-card py-2 pl-3.5 pr-1.5">
+      <span className="text-[13px] font-bold">{label}</span>
       <div className="flex items-center">
-        <button aria-label={`Moins de ${label.toLowerCase()}`} disabled={value <= min} onClick={() => set(value - 1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-paper disabled:opacity-30"><Minus size={15} /></button>
-        <span className="display nums w-9 text-center text-lg">{value}</span>
-        <button aria-label={`Plus de ${label.toLowerCase()}`} disabled={value >= max} onClick={() => set(value + 1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-paper disabled:opacity-30"><Plus size={15} /></button>
+        <button aria-label={`Moins de ${label.toLowerCase()}`} disabled={value <= min} onClick={() => set(value - 1)} className="flex h-8 w-8 items-center justify-center rounded-full bg-paper disabled:opacity-30"><Minus size={15} /></button>
+        <span className="nums w-7 text-center text-base font-extrabold">{value}</span>
+        <button aria-label={`Plus de ${label.toLowerCase()}`} disabled={value >= max} onClick={() => set(value + 1)} className="flex h-8 w-8 items-center justify-center rounded-full bg-paper disabled:opacity-30"><Plus size={15} /></button>
       </div>
     </div>
   );
@@ -50,9 +27,9 @@ function Stepper({ label, value, set, min, max }: { label: string; value: number
 
 export default function BudgetPlanner() {
   const router = useRouter();
-  const { api, setDraft, saveDraft, prices, toast } = useApp();
-  const [bank, setBank] = useState<Recipe[]>(bankCache || []);
-  const [store, setStore] = useState<Store>(memo?.store || "lidl");
+  const { api, bank, setDraft, saveDraft, prices, toast } = useApp();
+  const memo = planMemo.current;
+  const [store, setStore] = useState<Store>(memo?.store || "carrefour");
   const [budget, setBudget] = useState(memo?.budget || 40);
   const [count, setCount] = useState(5);
   const [people, setPeople] = useState(2);
@@ -65,21 +42,14 @@ export default function BudgetPlanner() {
   const result = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (bankCache) return;
-    dbFor(BANK).from("popote_recipes").select("*").then(({ data }) => {
-      bankCache = (data as Recipe[]) || [];
-      setBank(bankCache);
-    });
-  }, []);
-  useEffect(() => {
     if (!busy) return setTick(0);
     const t = setInterval(() => setTick((n) => n + 1), 3200);
     return () => clearInterval(t);
   }, [busy]);
 
   function show(list: Draft[]) {
-    memo = { store, budget, list };
-    setPlan(memo);
+    planMemo.current = { store, budget, list };
+    setPlan(planMemo.current);
     setTimeout(() => result.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
   function fromBank() {
@@ -108,22 +78,16 @@ export default function BudgetPlanner() {
     setBusy(false);
   }
 
-  const total = plan ? plan.list.reduce((a, r) => a + (recipeCost(r, prices, plan.store)?.total || 0), 0) : 0;
-  const basket = new Map<string, number>();
-  const extras = new Set<string>();
-  plan?.list.forEach((r) => r.ingredients.forEach((i) => (i.key && i.base && prices.has(i.key) ? basket.set(i.key, (basket.get(i.key) || 0) + i.base) : extras.add(i.name))));
-  const lines = [...basket].map(([key, qty]) => {
-    const p = prices.get(key)!;
-    const cost = p.unit === "piece" ? qty * p[plan!.store] : (qty / 1000) * p[plan!.store];
-    const amount = p.unit === "piece" ? `${Math.ceil(qty)}` : qty >= 1000 ? `${(qty / 1000).toFixed(1).replace(".", ",")} ${p.unit}` : `${Math.round(qty)} ${p.unit === "kg" ? "g" : "ml"}`;
-    return { key, label: p.label, amount, cost };
-  }).sort((a, b) => b.cost - a.cost);
+  const b = plan ? basket(plan.list, prices, plan.store) : null;
+  const total = b?.total || 0;
+  const more = b ? suggest(b.leftovers, bank, prices, plan!.list.map((r) => r.title)) : [];
+  const join = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} et ${a[a.length - 1]}` : a[0] || "");
   const pct = (budget / 150) * 100;
 
   return (
     <main className="px-4 pt-[max(1rem,env(safe-area-inset-top))]">
       <h1 className="display text-[40px]">Menus à petit prix</h1>
-      <p className="mt-2 text-muted">Ton budget, ton nombre d'assiettes, et je sors les plats avec la liste de courses.</p>
+      <p className="mt-2 text-muted">Ton budget, ton nombre d'assiettes, et je sors les plats avec le ticket de caisse, paquet par paquet.</p>
 
       <div className="mt-5 grid grid-cols-2 gap-2 rounded-3xl bg-card p-1.5" role="group" aria-label="Magasin">
         {(Object.keys(STORES) as Store[]).map((s) => (
@@ -134,7 +98,7 @@ export default function BudgetPlanner() {
       <section className="mt-3 rounded-3xl bg-ink p-5 text-paper">
         <div className="flex items-end justify-between">
           <label htmlFor="budget" className="text-sm font-bold text-paper/70">Budget courses</label>
-          <span className="tag"><b className="display nums text-3xl">{budget} €</b></span>
+          <b className="nums text-[34px] font-extrabold leading-none tracking-tight text-[#8fe3ae]">{budget} €</b>
         </div>
         <input id="budget" type="range" min={0} max={150} step={5} value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="mt-5 h-2 w-full cursor-pointer appearance-none rounded-full [&::-moz-range-thumb]:h-7 [&::-moz-range-thumb]:w-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-mustard [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-mustard [&::-webkit-slider-thumb]:shadow-lg" style={{ background: `linear-gradient(90deg, #8fe3ae ${pct}%, rgba(255,255,255,0.18) ${pct}%)` }} />
         <div className="mt-1 flex justify-between text-xs font-semibold text-paper/50"><span>0 €</span><span>150 €</span></div>
@@ -193,25 +157,34 @@ export default function BudgetPlanner() {
             <div className="ticket">
               <div className="flex items-end justify-between gap-3">
                 <div>
-                  <h2 className="display text-2xl">Tes courses chez {STORES[plan.store]}</h2>
-                  <p className="mt-1 text-sm text-muted">{plan.list.length} repas, budget de {plan.budget} €</p>
+                  <h2 className="display text-[22px]">Ticket {STORES[plan.store]}</h2>
+                  <p className="mt-1 text-sm font-medium text-muted">{plan.list.length} repas, budget de {plan.budget} €</p>
                 </div>
-                <PriceTag amount={total} big />
+                <span className="nums shrink-0 text-[26px] font-extrabold tracking-tight">{euro(total)}</span>
               </div>
-              <p className={`mt-3 text-sm font-bold ${total <= plan.budget ? "text-parsley" : "text-tomato"}`}>{total <= plan.budget ? `Il te reste ${euro(plan.budget - total)}.` : `Dépassement de ${euro(total - plan.budget)} : retire un repas ou relance.`}</p>
+              <p className={`mt-3 rounded-2xl px-3.5 py-2.5 text-sm font-bold ${total <= plan.budget ? "bg-[#e6f2ea] text-[#1f4d33]" : "bg-card text-tomato"}`}>{total <= plan.budget ? `Il te reste ${euro(plan.budget - total)} sur ton budget.` : `Dépassement de ${euro(total - plan.budget)} : retire un repas ou relance.`}</p>
               <ul className="mt-4 space-y-2.5">
-                {lines.map((l) => (
-                  <li key={l.key} className="flex items-end gap-2 text-sm">
+                {b!.buy.map((l) => (
+                  <li key={l.key} className="flex items-baseline gap-2 text-sm">
                     <span aria-hidden>{emojiFor({ key: l.key })}</span>
-                    <span className="font-semibold">{l.label}</span>
+                    <span className="shrink-0 font-bold">{l.label}</span>
+                    <span className="min-w-0 truncate font-medium text-muted">{l.detail}</span>
                     <span className="leader" />
-                    <span className="nums text-muted">{l.amount}</span>
-                    <b className="nums w-14 text-right">{euro(l.cost)}</b>
+                    <b className="nums shrink-0">{euro(l.cost)}</b>
                   </li>
                 ))}
               </ul>
-              {extras.size > 0 && <p className="mt-3 text-xs text-muted">Non chiffrés : {[...extras].slice(0, 12).join(", ")}.</p>}
-              <p className="mt-2 text-xs text-muted">Coût des quantités réellement utilisées (200 g de pâtes sur un paquet de 500 g, par exemple). À la caisse tu paies les paquets entiers, et le reste sert aux repas suivants.</p>
+              {b!.leftovers.length > 0 && (
+                <p className="mt-4 rounded-2xl bg-[#e6f2ea] px-3.5 py-3 text-[13px] font-semibold leading-snug text-[#1f4d33]">
+                  À la fin il te reste {join(b!.leftovers.slice(0, 6).map((l) => `${amount(l.left, l.unit)}${l.unit === "piece" ? "" : " de"} ${l.label.toLowerCase()}`))}{b!.leftovers.length > 6 ? ", et quelques fonds de paquets" : ""}.
+                </p>
+              )}
+              <p className="mt-3 text-xs leading-relaxed text-muted">
+                Paquets entiers, comme à la caisse.
+                {b!.pantry.length > 0 && <> Du placard, non compté : {join(b!.pantry.map((l) => l.label.toLowerCase()))}.</>}
+                {b!.extras.length > 0 && <> Non chiffrés : {b!.extras.slice(0, 10).join(", ")}.</>}
+                {plan.store === "carrefour" ? <> Prix relevés sur carrefour.fr le {PRICES_DATE}.</> : <> Lidl ne publie pas ses prix en ligne : estimation à 10 % sous Carrefour.</>}
+              </p>
             </div>
           </section>
 
@@ -219,7 +192,7 @@ export default function BudgetPlanner() {
             <h2 className="display text-2xl">Au menu</h2>
             <button onClick={fromBank} disabled={!bank.length} className="flex items-center gap-1.5 rounded-full bg-card px-3.5 py-2 text-sm font-bold disabled:opacity-40"><Shuffle size={15} />Mélanger</button>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-3">
+          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
             {plan.list.map((r, i) => (
               <RecipeCard key={r.title + i} store={plan.store} recipe={{ ...r, folder_id: null, favorite: false, image_url: r.image_url ?? null, source_url: null, source: null, author: null }} onClick={() => { setDraft(r); router.push("/recette/apercu"); }} />
             ))}
@@ -234,6 +207,17 @@ export default function BudgetPlanner() {
             }
             setSaving(false);
           }}>{saving ? "J'enregistre…" : "Enregistrer ces recettes"}</Btn>
+          {more.length > 0 && (
+            <section className="mt-8">
+              <h2 className="display text-2xl">Avec les restes</h2>
+              <p className="mt-1 text-sm font-medium text-muted">Des plats de plus, presque sans racheter.</p>
+              <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
+                {more.map(({ recipe: r, missing }) => (
+                  <RecipeCard key={r.id} recipe={r} note={missing.length ? `Il manque ${join(missing.slice(0, 3))}` : "Tu as déjà tout"} onClick={() => { setDraft(scaled(r, plan.list[0]?.servings || 2)); router.push("/recette/apercu"); }} />
+                ))}
+              </div>
+            </section>
+          )}
         </>
       ) : null}
     </main>

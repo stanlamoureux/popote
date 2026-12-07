@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateImage, generateText } from "ai";
 import { download } from "./extract";
 import { dbFor, isSpace } from "./supabase";
-import type { Ingredient, PriceItem, Store } from "./types";
+import { withPacks, type Ingredient, type PriceItem, type Store } from "./types";
 
 const MODEL = process.env.AI_MODEL || "google/gemini-3.8-flash";
 const IMAGE_MODEL = process.env.IMAGE_MODEL || "openai/gpt-image-2";
@@ -27,7 +27,7 @@ let catalogCache: PriceItem[] | null = null;
 export async function catalog(db: SupabaseClient) {
   if (!catalogCache) {
     const { data } = await db.from("popote_prices").select("*").order("key");
-    catalogCache = (data || []).map((p) => ({ ...p, carrefour: Number(p.carrefour), lidl: Number(p.lidl) }));
+    catalogCache = withPacks(data || []);
   }
   return catalogCache;
 }
@@ -36,7 +36,7 @@ const SHAPE =
   '{"is_recipe":true,"title":"","summary":"","total_min":30,"servings":2,"difficulty":"Facile","ingredients":[{"group":"","name":"","qty":200,"unit":"g","key":"","base":200}],"steps":[""]}';
 
 export function rules(items: PriceItem[], store?: Store) {
-  const lines = items.map((p) => `${p.key} | ${p.label} | ${p.unit}${store ? ` | ${p[store]} €` : ""}`).join("\n");
+  const lines = items.map((p) => `${p.key} | ${p.label} | ${p.unit}${store ? (p.pack ? ` | ${p.packLabel} : ${p.packPrice[store].toFixed(2)} €` : ` | ${p[store].toFixed(2)} € par ${p.unit === "piece" ? "pièce" : p.unit}`) : ""}`).join("\n");
   return `Tu rédiges des fiches recettes pour une appli de cuisine française. Réponds uniquement avec du JSON valide, sans texte autour ni balises.
 Format d'une recette : ${SHAPE}
 Règles :
@@ -47,7 +47,7 @@ Règles :
 - "key" : la clé du catalogue la plus proche de l'ingrédient, sinon null. "base" : la quantité convertie dans l'unité du catalogue (grammes pour kg, millilitres pour l, nombre pour piece), sinon null. 1 c. à s. = 15 ml ou 15 g, 1 c. à c. = 5 ml ou 5 g, une pincée = 1 g.
 - "steps" : des étapes courtes à l'infinitif, sans numéro, avec les temps et températures.
 - "summary" : une phrase simple qui décrit le plat. "difficulty" : Facile, Moyen ou Difficile. "total_min" : préparation + cuisson.
-Catalogue (clé | produit | unité${store ? " | prix" : ""}) :
+Catalogue (clé | produit | unité${store ? " | paquet vendu en rayon et son prix" : ""}) :
 ${lines}`;
 }
 

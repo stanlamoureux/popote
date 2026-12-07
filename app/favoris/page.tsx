@@ -14,7 +14,7 @@ export default function Favorites() {
       {!loaded ? (
         <Simmer label="Je sors tes préférées…" />
       ) : list.length ? (
-        <div className="mt-5 grid grid-cols-2 gap-3">{list.map((r) => <RecipeCard key={r.id} recipe={r} />)}</div>
+        <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-5">{list.map((r) => <RecipeCard key={r.id} recipe={r} />)}</div>
       ) : (
         <div className="mt-8 rounded-3xl bg-card p-6 text-center">
           <Heart size={28} className="mx-auto text-tomato" />

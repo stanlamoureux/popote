@@ -1,11 +1,11 @@
 "use client";
 
-import { ChevronLeft, Clock, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, Heart, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useApp } from "@/lib/store";
-import { euro, recipeCost, STORES, type Ingredient, type Recipe, type Store } from "@/lib/types";
+import { checkout, euro, STORES, type Ingredient, type Recipe, type Store } from "@/lib/types";
 
 const TINTS = ["#ffd96a", "#ffb9a3", "#b4dfc4", "#cdbcf0", "#a9d6f2"];
 
@@ -84,38 +84,53 @@ export function PriceTag({ amount, note, big }: { amount: number; note?: string;
   );
 }
 
+// Le magasin où la recette coûte le moins cher à la caisse, par personne.
 export function cheapest(recipe: Pick<Recipe, "ingredients" | "servings">, prices: ReturnType<typeof useApp>["prices"]) {
   const both = (Object.keys(STORES) as Store[])
-    .map((s) => ({ store: s, cost: recipeCost(recipe, prices, s) }))
-    .filter((x) => x.cost && x.cost.matched >= x.cost.count / 2)
+    .map((s) => ({ store: s, cost: checkout(recipe, prices, s) }))
+    .filter((x) => x.cost)
     .sort((a, b) => a.cost!.perServing - b.cost!.perServing);
   return both[0] ? { store: both[0].store, perServing: both[0].cost!.perServing } : null;
 }
 
-export function RecipeCard({ recipe, onClick, store, wide }: { recipe: Recipe | (Omit<Recipe, "id"> & { id?: string }); onClick?: () => void; store?: Store; wide?: boolean }) {
+type CardRecipe = Recipe | (Omit<Recipe, "id"> & { id?: string });
+
+// rail : carte étroite pour les rangées qui défilent. wide : grande carte photo avec bandeau blanc.
+export function RecipeCard({ recipe, onClick, store, wide, rail, note }: { recipe: CardRecipe; onClick?: () => void; store?: Store; wide?: boolean; rail?: boolean; note?: string }) {
   const { prices } = useApp();
-  const price = store ? recipeCost(recipe, prices, store)?.perServing : cheapest(recipe, prices)?.perServing;
-  const inner = (
+  const price = store ? checkout(recipe, prices, store)?.perServing : cheapest(recipe, prices)?.perServing;
+  const inner = wide ? (
     <>
       <Cover recipe={recipe} className="absolute inset-0 h-full w-full" />
-      <div className="absolute inset-0 bg-gradient-to-t from-ink/90 via-ink/15 to-transparent" />
-      {price != null && (
-        <div className="absolute right-2 top-3">
-          <PriceTag amount={price} note="/pers." />
-        </div>
-      )}
-      <div className={`absolute inset-x-0 bottom-0 text-left text-white ${wide ? "p-5" : "p-3.5"}`}>
-        <p className={`display line-clamp-3 ${wide ? "text-[26px]" : "text-[18px]"}`}>{recipe.title}</p>
-        {recipe.total_min ? (
-          <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-white/85">
-            <Clock size={12} strokeWidth={2.6} />
-            {recipe.total_min} min
-          </p>
+      <span className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-[1.25rem] bg-white px-4 py-3 text-left">
+        <span className="min-w-0">
+          <span className="block truncate text-[17px] font-extrabold tracking-tight">{recipe.title}</span>
+          <span className="mt-0.5 block text-[13px] font-semibold text-muted">
+            {recipe.total_min ? `${recipe.total_min} min` : "Recette"}
+            {price != null && <> · <b className="nums text-mustard">{euro(price)}</b> par personne</>}
+          </span>
+        </span>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard text-white"><ArrowRight size={20} strokeWidth={2.4} /></span>
+      </span>
+    </>
+  ) : (
+    <>
+      <span className={`card-photo relative block overflow-hidden rounded-[1.5rem] bg-card ${rail ? "aspect-square" : "aspect-[4/5]"}`}>
+        <Cover recipe={recipe} className="absolute inset-0 h-full w-full" />
+        {recipe.total_min ? <span className="nums absolute bottom-2.5 left-2.5 rounded-full bg-white px-2.5 py-1 text-xs font-bold">{recipe.total_min} min</span> : null}
+        {recipe.favorite && <span className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white"><Heart size={15} className="fill-tomato text-tomato" /></span>}
+      </span>
+      <span className="mt-2 block text-left">
+        <span className="line-clamp-2 text-[15px] font-bold leading-[1.25]">{recipe.title}</span>
+        {note ? (
+          <span className="mt-0.5 line-clamp-2 block text-[13px] font-semibold text-muted">{note}</span>
+        ) : price != null ? (
+          <span className="mt-0.5 block text-sm font-semibold text-muted"><b className="nums font-extrabold text-mustard">{euro(price)}</b> par personne</span>
         ) : null}
-      </div>
+      </span>
     </>
   );
-  const cls = `card-photo relative block w-full overflow-hidden rounded-[1.75rem] bg-line ${wide ? "aspect-[16/11]" : "aspect-[4/5]"}`;
+  const cls = wide ? "card-photo relative block h-[210px] w-full overflow-hidden rounded-[1.9rem] bg-card" : `block active:opacity-80 ${rail ? "w-[152px] shrink-0 snap-start" : "w-full"}`;
   return onClick ? (
     <button onClick={onClick} className={cls}>
       {inner}

@@ -167,18 +167,18 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className={bare ? "" : "pb-32"}>{children}</div>
           {!bare && (
             <nav aria-label="Navigation" className="fixed inset-x-0 bottom-0 z-40 mx-auto flex w-full max-w-[480px] items-center gap-3 bg-gradient-to-t from-paper via-paper/90 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5">
-              <div className="flex h-16 flex-1 items-center justify-around rounded-[1.6rem] bg-ink px-2 shadow-xl">
+              <div className="flex h-[68px] flex-1 items-center justify-around rounded-[1.6rem] bg-white px-2">
                 {TABS.map((t) => {
                   const on = t.href === "/" ? path === "/" || path.startsWith("/dossier") : path.startsWith(t.href);
                   return (
-                    <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined} className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-bold ${on ? "text-mustard" : "text-paper/65"}`}>
+                    <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined} className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-bold ${on ? "text-mustard" : "text-muted"}`}>
                       <t.icon size={21} strokeWidth={on ? 2.6 : 2} />
                       {t.label}
                     </Link>
                   );
                 })}
               </div>
-              <button onClick={() => setAddOpen(true)} aria-label="Ajouter une recette" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[1.6rem] bg-mustard shadow-xl active:scale-95">
+              <button onClick={() => setAddOpen(true)} aria-label="Ajouter une recette" className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full bg-mustard text-white active:scale-95">
                 <Plus size={30} strokeWidth={2.6} />
               </button>
             </nav>
