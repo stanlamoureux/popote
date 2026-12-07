@@ -88,7 +88,8 @@ async function askGemini(system: string, content: Part[]) {
 }
 
 // Gemini servi par Kie (format OpenAI), payé avec les crédits Kie. Les images partent en data URL, la vidéo par son lien.
-const KIE_CHAT = (process.env.KIE_CHAT_MODELS || "gemini-2.5-flash,gemini-3-flash").split(",");
+const KIE_CHAT = (process.env.KIE_CHAT_MODELS || "gemini-3-flash,gemini-2.5-flash,gemini-3.5-flash,gemini-3.1-flash,gemini-2.5-pro,gemini-3.1-pro").split(",");
+let good = "";
 async function askKie(system: string, content: Part[]) {
   const parts = content.flatMap((p): object[] => {
     if (p.type === "text") return [{ type: "text", text: p.text }];
@@ -96,7 +97,7 @@ async function askKie(system: string, content: Part[]) {
     return p.url ? [{ type: "image_url", image_url: { url: p.url } }] : [];
   });
   let last = "";
-  for (const model of KIE_CHAT) {
+  for (const model of good ? [good] : KIE_CHAT) {
     try {
       const res = await fetch(`https://api.kie.ai/${model}/v1/chat/completions`, {
         method: "POST",
@@ -106,10 +107,13 @@ async function askKie(system: string, content: Part[]) {
       });
       const out = await res.json().catch(() => null);
       const text = out?.choices?.[0]?.message?.content;
-      if (typeof text === "string" && text.trim()) return text;
-      last = `${model} : ${String(out?.msg || out?.error?.message || res.status).slice(0, 200)}`;
+      if (typeof text === "string" && text.trim()) {
+        good = model;
+        return text;
+      }
+      last += ` | `${model} : ${String(out?.msg || out?.error?.message || res.status).slice(0, 200)}`;
     } catch (e) {
-      last = `${model} : ${e instanceof Error ? e.message : e}`;
+      last += ` | ${model} : ${e instanceof Error ? e.message : e}`;
     }
   }
   throw new Error(last || "Kie n'a pas répondu.");
@@ -241,14 +245,14 @@ export async function geminiCheck() {
     const t = await askGemini("Réponds en JSON.", [{ type: "text", text: 'Réponds {"ok":true}' }]);
     return `répond : ${t.slice(0, 60)}`;
   } catch (e) {
-    return `erreur : ${e instanceof Error ? e.message.slice(0, 300) : e}`;
+    return `erreur : ${e instanceof Error ? e.message.slice(0, 900) : e}`;
   }
 }
 export async function kieChatCheck() {
   if (!KIE_KEY) return "clé absente";
   try {
-    return `répond : ${(await askKie("Réponds en JSON.", [{ type: "text", text: 'Réponds {"ok":true}' }])).slice(0, 60)}`;
+    return `répond : ${(await askKie("Réponds en JSON.", [{ type: "text", text: 'Réponds {"ok":true}' }])).slice(0, 60)} (${good})`;
   } catch (e) {
-    return `erreur : ${e instanceof Error ? e.message.slice(0, 300) : e}`;
+    return `erreur : ${e instanceof Error ? e.message.slice(0, 900) : e}`;
   }
 }
