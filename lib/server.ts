@@ -60,7 +60,7 @@ async function askClaude(system: string, content: Part[]) {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": CLAUDE_KEY!, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5", max_tokens: 16000, temperature: 0.4, system, messages: [{ role: "user", content: blocks }] }),
+    body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5", max_tokens: 16000, system, messages: [{ role: "user", content: blocks }] }),
     signal: AbortSignal.timeout(120000),
   });
   const out = await res.json().catch(() => null);
