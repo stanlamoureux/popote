@@ -4,6 +4,7 @@ import { ArrowRight, FolderPlus, Link2, ListChecks, Search, UserRound } from "lu
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { InstallCard } from "@/components/Install";
 import { Btn, Cover, RecipeCard, Sheet, Simmer } from "@/components/ui";
 import { pick, planMemo, scaled } from "@/lib/plan";
 import { useApp } from "@/lib/store";
@@ -113,6 +114,7 @@ export default function Home() {
             ))}
           </div>
 
+          <InstallCard />
           {shopping && (
             <Link href="/courses" className="mx-5 mt-4 flex items-center gap-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-[#1f4d33]">
               <ListChecks size={20} />

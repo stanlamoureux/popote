@@ -13,8 +13,8 @@ export function GET(req: Request) {
       start_url: `/${q}`,
       scope: "/",
       display: "standalone",
-      background_color: "#f1eef6",
-      theme_color: "#2a1a3a",
+      background_color: "#ffffff",
+      theme_color: "#ffffff",
       icons: [
         { src: "/pwa-icon/192", sizes: "192x192", type: "image/png" },
         { src: "/pwa-icon/512", sizes: "512x512", type: "image/png", purpose: "any maskable" },

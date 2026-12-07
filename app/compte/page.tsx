@@ -41,18 +41,19 @@ export default function MySpace() {
           {origin && <CopyRow label="Lien de mon espace" value={`${origin}/?espace=${space}`} />}
         </section>
 
-        <section className={card}>
+        <section className={card} id="partage">
           <h2 className="display text-xl">Envoyer une vidéo sans rien coller</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">Android : installe Popote depuis Chrome, elle apparaît dans le menu Partager d'Instagram et de TikTok.</p>
           <p className="mt-2 text-sm leading-relaxed text-muted">iPhone : Apple réserve le menu Partager aux applis de l'App Store, mais un raccourci y a droit. À faire une fois :</p>
           <ol className="mt-3 space-y-2.5">
             {steps.map((s, i) => (
               <li key={i} className="flex gap-3 text-sm leading-relaxed">
-                <span className="display nums flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-mustard text-xs">{i + 1}</span>
+                <span className="display nums flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-mustard text-xs text-white">{i + 1}</span>
                 <span>{s}</span>
               </li>
             ))}
           </ol>
+          <a href="shortcuts://create-shortcut" className="btn mt-4 flex h-12 items-center justify-center rounded-2xl bg-ink font-extrabold text-white">Ouvrir Raccourcis</a>
           {origin && <CopyRow label="Adresse à coller dans le raccourci" value={`${origin}/api/share?espace=${space}&url=`} />}
         </section>
 
