@@ -1,5 +1,4 @@
-import "@fontsource-variable/bricolage-grotesque/wdth.css";
-import "@fontsource-variable/figtree";
+import "@fontsource-variable/plus-jakarta-sans";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { Shell } from "@/components/Shell";
@@ -14,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f1eef6",
+  themeColor: "#ffffff",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

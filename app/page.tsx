@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderPlus, Search, UserRound } from "lucide-react";
+import { FolderPlus, Link2, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Btn, Cover, RecipeCard, Sheet, Simmer } from "@/components/ui";
@@ -46,10 +46,13 @@ export default function Home() {
           <UserRound size={20} />
         </Link>
       </div>
-      <label className="mt-4 flex h-13 items-center gap-3 rounded-2xl bg-card px-4 py-3.5">
+      <div className="mt-4 flex gap-2.5">
+      <label className="flex h-13 flex-1 items-center gap-3 rounded-2xl bg-card px-4 py-3.5">
         <Search size={19} className="text-muted" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Un plat, un ingrédient…" aria-label="Chercher une recette" className="w-full bg-transparent font-medium outline-none placeholder:text-muted/70" />
       </label>
+      <button onClick={() => setAddOpen(true)} aria-label="Coller un lien Instagram ou TikTok" className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl bg-ink text-paper"><Link2 size={21} /></button>
+      </div>
 
       {found ? (
         <section className="mt-5">
