@@ -3,6 +3,9 @@ import { createClient } from "@supabase/supabase-js";
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
+// Espace partagé en lecture seule : la banque de recettes.
+export const BANK = "00000000-0000-4000-8000-00000000b0b0";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isSpace = (s: unknown): s is string => typeof s === "string" && UUID.test(s);
 

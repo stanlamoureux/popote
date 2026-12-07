@@ -10,6 +10,7 @@ const IMAGE_MODEL = process.env.IMAGE_MODEL || "openai/gpt-image-2";
 const CLAUDE_KEY = process.env.ANTHROPIC_API_KEY || process.env.anthropic_api_key;
 const GEMINI_KEY = process.env.GEMINI_API_KEY || process.env.gemini_api_key;
 const KIE_KEY = process.env.KIE_API_KEY || process.env.kie_api_key;
+export const hasKie = Boolean(KIE_KEY);
 
 // Pas de compte : le code d'espace sert de clé. popote_hit() compte les appels du jour et coupe au-delà du plafond.
 export async function spaceClient(code: string | null) {

@@ -36,6 +36,13 @@ export async function POST(req: Request) {
       return json({ recipes: list.map((r: unknown) => clean(r, items)).filter((r: { steps: string[] }) => r.steps.length) });
     }
 
+    if (body.action === "picture") {
+      const img = await drawCover(String(body.title || "").slice(0, 140), String(body.summary || "").slice(0, 400));
+      const image_url = await storeImage(db, space, img.data, img.type);
+      if (!image_url) throw new Error("L'image n'a pas pu être enregistrée.");
+      return json({ image_url });
+    }
+
     if (body.action === "cover") {
       const { data: r } = await db.from("popote_recipes").select("id,title,summary").eq("id", body.id).single();
       if (!r) return json({ error: "Recette introuvable." }, 404);

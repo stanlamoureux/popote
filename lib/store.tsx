@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { space, supabase } from "./supabase";
 import type { Folder, PriceItem, Recipe } from "./types";
 
-export type Draft = Omit<Recipe, "id" | "folder_id" | "favorite" | "image_url" | "source_url" | "source" | "author">;
+export type Draft = Omit<Recipe, "id" | "folder_id" | "favorite" | "image_url" | "source_url" | "source" | "author" | "tags"> & { image_url?: string | null };
 
 type Ctx = {
   loaded: boolean;
@@ -103,9 +103,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const recipe = check(await supabase.from("popote_recipes").insert({ ...d, source: "idée" }).select().single()) as Recipe;
         setRecipes((l) => [recipe, ...l]);
         // La photo du plat se fabrique en arrière-plan et s'affiche quand elle est prête.
-        api({ action: "cover", id: recipe.id })
-          .then(({ image_url }) => setRecipes((l) => l.map((r) => (r.id === recipe.id ? { ...r, image_url } : r))))
-          .catch(() => {});
+        if (!recipe.image_url)
+          api({ action: "cover", id: recipe.id })
+            .then(({ image_url }) => setRecipes((l) => l.map((r) => (r.id === recipe.id ? { ...r, image_url } : r))))
+            .catch(() => {});
         return recipe;
       },
       updateRecipe: async (id, patch) => {

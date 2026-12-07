@@ -22,6 +22,7 @@ export type Recipe = {
   ingredients: Ingredient[];
   steps: string[];
   favorite: boolean;
+  tags?: string[];
   created_at?: string;
 };
 

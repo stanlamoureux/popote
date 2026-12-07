@@ -1,0 +1,50 @@
+import { after } from "next/server";
+import { askJSON, catalog, clean, drawCover, hasKie, rules, spaceClient, storeImage } from "@/lib/server";
+import { BANK } from "@/lib/supabase";
+
+export const maxDuration = 300;
+const TAGS = ["Équilibré", "Healthy", "Protéiné", "Végétarien", "Rapide", "Réconfortant", "Sans four"];
+
+// Remplit la banque de recettes partagée : /api/seed?theme=...&n=9
+// Chaque appel invente n recettes sur un thème, fabrique leur photo, puis les range dans la banque.
+export async function GET(req: Request) {
+  const q = new URL(req.url).searchParams;
+  const theme = (q.get("theme") || "plats du quotidien, simples et pas chers").slice(0, 300);
+  const n = Math.min(10, Math.max(1, Number(q.get("n")) || 8));
+  const auth = await spaceClient(BANK);
+  if (!auth) return new Response("Plafond du jour atteint.", { status: 429 });
+  const { db } = auth;
+
+  after(async () => {
+    try {
+      const items = await catalog(db);
+      const { data: known } = await db.from("popote_recipes").select("title");
+      const raw = await askJSON(rules(items), [
+        {
+          type: "text",
+          text: `Crée ${n} recettes différentes pour une banque de recettes. Thème : ${theme}. Chaque recette est pour 2 personnes ("servings": 2). Utilise uniquement des ingrédients du catalogue (plus sel, poivre et épices), avec des quantités réalistes. Cinq étapes maximum, courtes. Ajoute à chaque recette un champ "tags" : un tableau de 1 à 3 valeurs parmi ${JSON.stringify(TAGS)}.${known?.length ? ` Ne refais pas ces plats : ${known.map((k) => k.title).join(", ").slice(0, 1500)}.` : ""}\n\nRéponds avec {"recipes":[...]}.`,
+        },
+      ]);
+      const list = (Array.isArray(raw?.recipes) ? raw.recipes : []).map((r: any) => ({
+        ...clean(r, items),
+        tags: (Array.isArray(r?.tags) ? r.tags : []).filter((t: unknown) => TAGS.includes(t as string)),
+        image_url: null as string | null,
+      }));
+      await Promise.all(
+        list.map(async (r: { title: string; summary: string; image_url: string | null }) => {
+          try {
+            const img = await drawCover(r.title, r.summary);
+            r.image_url = await storeImage(db, "banque", img.data, img.type);
+          } catch (e) {
+            console.warn("[popote seed image]", r.title, e instanceof Error ? e.message : e);
+          }
+        })
+      );
+      const { data, error } = await db.rpc("popote_bank_add", { items: list });
+      console.log("[popote seed]", theme, "ajoutées :", data, error?.message || "");
+    } catch (e) {
+      console.error("[popote seed]", e);
+    }
+  });
+  return new Response(`Banque : ${n} recettes en préparation. Photos Kie : ${hasKie ? "oui" : "non, clé absente"}.`, { headers: { "content-type": "text/plain; charset=utf-8" } });
+}

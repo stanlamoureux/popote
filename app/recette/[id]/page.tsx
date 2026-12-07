@@ -48,7 +48,7 @@ export default function RecipePage() {
   const { recipes, folders, prices, draft, loaded, saveDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
   const isDraft = id === "apercu";
   const saved = recipes.find((r) => r.id === id);
-  const recipe: (Omit<Recipe, "id"> & { id?: string }) | undefined = isDraft && draft ? { ...draft, folder_id: null, favorite: false, image_url: null, source_url: null, source: null, author: null } : saved;
+  const recipe: (Omit<Recipe, "id"> & { id?: string }) | undefined = isDraft && draft ? { ...draft, folder_id: null, favorite: false, image_url: draft.image_url ?? null, source_url: null, source: null, author: null } : saved;
   const [people, setPeople] = useState<number | null>(null);
   const [done, setDone] = useState<Set<number>>(new Set());
   const [menu, setMenu] = useState(false);
