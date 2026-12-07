@@ -1,0 +1,142 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { generateImage, generateText } from "ai";
+import { dbFor, isSpace } from "./supabase";
+import type { Ingredient, PriceItem, Store } from "./types";
+
+const MODEL = process.env.AI_MODEL || "google/gemini-3.8-flash";
+const IMAGE_MODEL = process.env.IMAGE_MODEL || "openai/gpt-image-2";
+// Les noms de variables sont acceptés en majuscules ou en minuscules.
+const CLAUDE_KEY = process.env.ANTHROPIC_API_KEY || process.env.anthropic_api_key;
+const GEMINI_KEY = process.env.GEMINI_API_KEY || process.env.gemini_api_key;
+
+// Pas de compte : le code d'espace sert de clé. popote_hit() compte les appels du jour et coupe au-delà du plafond.
+export async function spaceClient(code: string | null) {
+  if (!isSpace(code)) return null;
+  const space = code.toLowerCase();
+  const db = dbFor(space);
+  const { data: ok } = await db.rpc("popote_hit");
+  return ok ? { db, space } : null;
+}
+
+let catalogCache: PriceItem[] | null = null;
+export async function catalog(db: SupabaseClient) {
+  if (!catalogCache) {
+    const { data } = await db.from("popote_prices").select("*").order("key");
+    catalogCache = (data || []).map((p) => ({ ...p, carrefour: Number(p.carrefour), lidl: Number(p.lidl) }));
+  }
+  return catalogCache;
+}
+
+const SHAPE =
+  '{"is_recipe":true,"title":"","summary":"","total_min":30,"servings":2,"difficulty":"Facile","ingredients":[{"group":"","name":"","qty":200,"unit":"g","key":"","base":200}],"steps":[""]}';
+
+export function rules(items: PriceItem[], store?: Store) {
+  const lines = items.map((p) => `${p.key} | ${p.label} | ${p.unit}${store ? ` | ${p[store]} €` : ""}`).join("\n");
+  return `Tu rédiges des fiches recettes pour une appli de cuisine française. Réponds uniquement avec du JSON valide, sans texte autour ni balises.
+Format d'une recette : ${SHAPE}
+Règles :
+- Tout en français, même si la source est dans une autre langue. Unités métriques : g, ml, c. à s., c. à c. Convertis cups, oz et lb.
+- "is_recipe" vaut false si le contenu ne contient pas de recette exploitable.
+- "group" : la partie du plat ("Marinade", "Sauce", "Garniture"), ou "" s'il n'y a qu'une partie.
+- "qty" : un nombre ou null. "unit" : l'unité affichée, "" quand on compte des pièces. Si la source ne donne pas une quantité, estime-la pour le nombre de portions.
+- "key" : la clé du catalogue la plus proche de l'ingrédient, sinon null. "base" : la quantité convertie dans l'unité du catalogue (grammes pour kg, millilitres pour l, nombre pour piece), sinon null. 1 c. à s. = 15 ml ou 15 g, 1 c. à c. = 5 ml ou 5 g, une pincée = 1 g.
+- "steps" : des étapes courtes à l'infinitif, sans numéro, avec les temps et températures.
+- "summary" : une phrase simple qui décrit le plat. "difficulty" : Facile, Moyen ou Difficile. "total_min" : préparation + cuisson.
+Catalogue (clé | produit | unité${store ? " | prix" : ""}) :
+${lines}`;
+}
+
+type Part = { type: "text"; text: string } | { type: "file"; data: Uint8Array | string; mediaType: string };
+
+// Avec une clé ANTHROPIC_API_KEY, on appelle Claude en direct (texte et images, pas de vidéo). Sinon, Vercel AI Gateway.
+async function askClaude(system: string, content: Part[]) {
+  const blocks = content.flatMap((p): object[] =>
+    p.type === "text"
+      ? [{ type: "text", text: p.text }]
+      : p.mediaType.startsWith("image/")
+        ? [{ type: "image", source: { type: "base64", media_type: p.mediaType, data: typeof p.data === "string" ? p.data : Buffer.from(p.data).toString("base64") } }]
+        : []
+  );
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": CLAUDE_KEY!, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5", max_tokens: 16000, temperature: 0.4, system, messages: [{ role: "user", content: blocks }] }),
+    signal: AbortSignal.timeout(120000),
+  });
+  const out = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(out?.error?.message || `Claude a répondu ${res.status}`);
+  return ((out?.content || []) as { text?: string }[]).map((c) => c.text || "").join("");
+}
+
+// Avec une clé GEMINI_API_KEY, Gemini lit aussi la vidéo des Reels.
+async function askGemini(system: string, content: Part[]) {
+  const parts = content.map((p) => (p.type === "text" ? { text: p.text } : { inline_data: { mime_type: p.mediaType, data: typeof p.data === "string" ? p.data : Buffer.from(p.data).toString("base64") } }));
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-flash-latest"}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": GEMINI_KEY! },
+    body: JSON.stringify({ system_instruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], generationConfig: { temperature: 0.4, responseMimeType: "application/json" } }),
+    signal: AbortSignal.timeout(150000),
+  });
+  const out = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(out?.error?.message || `Gemini a répondu ${res.status}`);
+  return ((out?.candidates?.[0]?.content?.parts || []) as { text?: string }[]).map((c) => c.text || "").join("");
+}
+
+// Ordre : Gemini s'il y a une vidéo (ou si c'est la seule clé), sinon Claude, sinon Vercel AI Gateway.
+export async function askJSON(system: string, content: Part[]) {
+  const video = content.some((p) => p.type === "file" && p.mediaType.startsWith("video/"));
+  const text =
+    GEMINI_KEY && (video || !CLAUDE_KEY)
+      ? await askGemini(system, content)
+      : CLAUDE_KEY
+        ? await askClaude(system, content)
+        : (await generateText({ model: MODEL, system, messages: [{ role: "user", content }], temperature: 0.4 })).text;
+  const a = text.indexOf("{");
+  const b = text.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("Réponse illisible, réessaie.");
+  return JSON.parse(text.slice(a, b + 1));
+}
+
+const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : null);
+const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+export function clean(raw: any, items: PriceItem[]) {
+  const keys = new Set(items.map((p) => p.key));
+  const ingredients: Ingredient[] = (Array.isArray(raw?.ingredients) ? raw.ingredients : [])
+    .map((i: any) => ({
+      group: str(i?.group, 60),
+      name: str(i?.name, 120),
+      qty: num(i?.qty),
+      unit: str(i?.unit, 20),
+      key: keys.has(i?.key) ? i.key : null,
+      base: keys.has(i?.key) ? num(i?.base) : null,
+    }))
+    .filter((i: Ingredient) => i.name);
+  return {
+    title: str(raw?.title, 140) || "Recette sans nom",
+    summary: str(raw?.summary, 400),
+    total_min: num(raw?.total_min),
+    servings: Math.min(20, Math.max(1, Math.round(num(raw?.servings) || 2))),
+    difficulty: ["Facile", "Moyen", "Difficile"].includes(raw?.difficulty) ? raw.difficulty : "Facile",
+    ingredients,
+    steps: (Array.isArray(raw?.steps) ? raw.steps : []).map((s: unknown) => str(s, 900)).filter(Boolean),
+  };
+}
+
+export async function storeImage(db: SupabaseClient, uid: string, data: Uint8Array, type: string) {
+  const ok = ["image/jpeg", "image/png", "image/webp"].includes(type) ? type : "image/jpeg";
+  const path = `${uid}/${crypto.randomUUID()}.${ok.split("/")[1].replace("jpeg", "jpg")}`;
+  const { error } = await db.storage.from("popote").upload(path, data, { contentType: ok, cacheControl: "31536000" });
+  if (error) return null;
+  return db.storage.from("popote").getPublicUrl(path).data.publicUrl;
+}
+
+export async function drawCover(title: string, summary: string) {
+  const { images } = await generateImage({
+    model: IMAGE_MODEL,
+    prompt: `Photo culinaire réaliste et appétissante de : ${title}. ${summary} Plat dressé dans une assiette sur une table, vue de trois quarts, lumière naturelle douce, faible profondeur de champ. Aucun texte, aucun logo, aucune personne.`,
+    size: "1024x1024",
+  });
+  const img = images[0];
+  return { data: Buffer.from(img.base64, "base64") as Uint8Array, type: img.mediaType || "image/png" };
+}

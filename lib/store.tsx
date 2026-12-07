@@ -1,0 +1,125 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { space, supabase } from "./supabase";
+import type { Folder, PriceItem, Recipe } from "./types";
+
+export type Draft = Omit<Recipe, "id" | "folder_id" | "favorite" | "image_url" | "source_url" | "source" | "author">;
+
+type Ctx = {
+  loaded: boolean;
+  recipes: Recipe[];
+  folders: Folder[];
+  prices: Map<string, PriceItem>;
+  draft: Draft | null;
+  setDraft: (d: Draft | null) => void;
+  addOpen: boolean;
+  setAddOpen: (v: boolean) => void;
+  toast: (msg: string) => void;
+  api: (body: Record<string, unknown>) => Promise<any>;
+  importRecipe: (body: Record<string, unknown>) => Promise<Recipe>;
+  saveDraft: (d: Draft) => Promise<Recipe>;
+  updateRecipe: (id: string, patch: Partial<Recipe>) => Promise<void>;
+  deleteRecipe: (id: string) => Promise<void>;
+  addFolder: (name: string) => Promise<void>;
+  deleteFolder: (id: string) => Promise<void>;
+};
+
+const AppCtx = createContext<Ctx | null>(null);
+export const useApp = () => useContext(AppCtx)!;
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [loaded, setLoaded] = useState(false);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [priceList, setPriceList] = useState<PriceItem[]>([]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    document.querySelector('link[rel="manifest"]')?.setAttribute("href", `/api/manifest?espace=${space}`);
+    Promise.all([
+      supabase.from("popote_recipes").select("*").order("created_at", { ascending: false }),
+      supabase.from("popote_folders").select("*").order("created_at"),
+      supabase.from("popote_prices").select("*"),
+    ]).then(([r, f, p]) => {
+      setRecipes((r.data as Recipe[]) || []);
+      setFolders((f.data as Folder[]) || []);
+      setPriceList(((p.data as PriceItem[]) || []).map((x) => ({ ...x, carrefour: Number(x.carrefour), lidl: Number(x.lidl) })));
+      setLoaded(true);
+    });
+  }, []);
+
+  const toast = useCallback((msg: string) => {
+    setMessage(msg);
+    setTimeout(() => setMessage(""), 3200);
+  }, []);
+
+  const api = useCallback(async (body: Record<string, unknown>) => {
+    const res = await fetch("/api/ai", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-popote-space": space },
+      body: JSON.stringify(body),
+    });
+    const out = await res.json().catch(() => ({ error: "Le serveur n'a pas répondu. Réessaie." }));
+    if (!res.ok) throw Object.assign(new Error(out.error || "Erreur"), out);
+    return out;
+  }, []);
+
+  const value = useMemo<Ctx>(() => {
+    const check = <T,>(r: { data: T | null; error: { message: string } | null }) => {
+      if (r.error || !r.data) throw new Error(r.error?.message || "Enregistrement impossible");
+      return r.data;
+    };
+    return {
+      loaded,
+      recipes,
+      folders,
+      prices: new Map(priceList.map((p) => [p.key, p])),
+      draft,
+      setDraft,
+      addOpen,
+      setAddOpen,
+      toast,
+      api,
+      importRecipe: async (body) => {
+        const { recipe } = await api({ action: "import", ...body });
+        setRecipes((l) => [recipe, ...l]);
+        return recipe;
+      },
+      saveDraft: async (d) => {
+        const recipe = check(await supabase.from("popote_recipes").insert({ ...d, source: "idée" }).select().single()) as Recipe;
+        setRecipes((l) => [recipe, ...l]);
+        return recipe;
+      },
+      updateRecipe: async (id, patch) => {
+        setRecipes((l) => l.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+        const { error } = await supabase.from("popote_recipes").update(patch).eq("id", id);
+        if (error) toast("La modification n'a pas été enregistrée.");
+      },
+      deleteRecipe: async (id) => {
+        setRecipes((l) => l.filter((r) => r.id !== id));
+        await supabase.from("popote_recipes").delete().eq("id", id);
+      },
+      addFolder: async (name) => {
+        const folder = check(await supabase.from("popote_folders").insert({ name }).select().single()) as Folder;
+        setFolders((l) => [...l, folder]);
+      },
+      deleteFolder: async (id) => {
+        setFolders((l) => l.filter((f) => f.id !== id));
+        setRecipes((l) => l.map((r) => (r.folder_id === id ? { ...r, folder_id: null } : r)));
+        await supabase.from("popote_folders").delete().eq("id", id);
+      },
+    };
+  }, [loaded, recipes, folders, priceList, draft, addOpen, toast, api]);
+
+  return (
+    <AppCtx.Provider value={value}>
+      {children}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-4 z-[70] flex justify-center px-4">
+        {message && <div className="pop rounded-2xl bg-ink px-4 py-3 text-sm font-semibold text-paper shadow-lg">{message}</div>}
+      </div>
+    </AppCtx.Provider>
+  );
+}

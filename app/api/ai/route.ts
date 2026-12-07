@@ -1,0 +1,55 @@
+import { runImport } from "@/lib/importer";
+import { askJSON, catalog, clean, drawCover, rules, spaceClient, storeImage } from "@/lib/server";
+import { STORES, type Store } from "@/lib/types";
+
+export const maxDuration = 180;
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+export async function POST(req: Request) {
+  const auth = await spaceClient(req.headers.get("x-popote-space"));
+  if (!auth) return json({ error: "Limite du jour atteinte ou espace inconnu. Réessaie demain." }, 429);
+  const { db, space } = auth;
+  const body = await req.json().catch(() => ({}));
+  try {
+    if (body.action === "import") {
+      const out = await runImport(db, space, body);
+      return json(out, "error" in out ? 422 : 200);
+    }
+
+    const items = await catalog(db);
+    if (body.action === "ideas") {
+      const store: Store | undefined = body.store in STORES ? body.store : undefined;
+      const servings = Math.min(12, Math.max(1, Number(body.servings) || 2));
+      let brief = "";
+      if (body.mode === "frigo")
+        brief = `Propose 3 recettes différentes pour ${servings} personnes à partir de ce qu'il y a dans le frigo : ${String(body.ingredients || "").slice(0, 600)}. Utilise surtout ces ingrédients, plus les basiques du placard (huile, sel, poivre, épices, farine). N'ajoute pas plus de deux ingrédients à acheter par recette.`;
+      else if (body.mode === "store" && store)
+        brief = `Propose 4 plats différents pour ${servings} personnes avec des ingrédients courants de chez ${STORES[store]}. Budget : ${Number(body.budget) || 3} € maximum par personne, calculé avec les prix du catalogue. Choisis surtout des ingrédients du catalogue pour que le coût soit fiable.${body.tags ? ` Envies : ${String(body.tags).slice(0, 200)}.` : ""} Varie les protéines et les styles de cuisine.`;
+      else if (body.mode === "plan" && store) {
+        const meals = Math.min(10, Math.max(2, Number(body.meals) || 5));
+        const budget = Math.min(150, Math.max(10, Number(body.budget) || 50));
+        brief = `Compose ${meals} repas différents pour ${servings} personnes, à acheter chez ${STORES[store]} pour une semaine. Budget total : ${budget} € pour l'ensemble des repas, calculé avec les prix du catalogue au prorata des quantités. Reste en dessous du budget et dépense-en au moins les trois quarts. Chaque recette a "servings" = ${servings}. Utilise presque uniquement des ingrédients du catalogue et réutilise-les d'un repas à l'autre pour limiter le gaspillage.${body.tags ? ` Orientation : ${String(body.tags).slice(0, 200)}.` : ""} Varie les protéines et les cuisines. Cinq étapes maximum par recette, courtes.`;
+      } else brief = `Crée une recette pour ${servings} personnes. Demande : ${String(body.prompt || "un plat simple du soir").slice(0, 500)}`;
+      const raw = await askJSON(rules(items, store), [{ type: "text", text: `${brief}\n\nRéponds avec {"recipes":[...]} où chaque élément suit le format d'une recette.` }]);
+      const list = Array.isArray(raw?.recipes) ? raw.recipes : [raw];
+      return json({ recipes: list.map((r: unknown) => clean(r, items)).filter((r: { steps: string[] }) => r.steps.length) });
+    }
+
+    if (body.action === "cover") {
+      const { data: r } = await db.from("popote_recipes").select("id,title,summary").eq("id", body.id).single();
+      if (!r) return json({ error: "Recette introuvable." }, 404);
+      const img = await drawCover(r.title, r.summary);
+      const image_url = await storeImage(db, space, img.data, img.type);
+      if (!image_url) throw new Error("L'image n'a pas pu être enregistrée.");
+      await db.from("popote_recipes").update({ image_url }).eq("id", r.id);
+      return json({ image_url });
+    }
+
+    return json({ error: "Action inconnue." }, 400);
+  } catch (e) {
+    console.error("[popote]", e);
+    const msg = e instanceof Error ? e.message : "Erreur inconnue";
+    return json({ error: /JSON|illisible/i.test(msg) ? "La réponse est mal sortie. Réessaie." : `Ça n'a pas marché : ${msg.slice(0, 200)}` }, 500);
+  }
+}
