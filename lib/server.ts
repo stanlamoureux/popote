@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateImage, generateText } from "ai";
+import { download } from "./extract";
 import { dbFor, isSpace } from "./supabase";
 import type { Ingredient, PriceItem, Store } from "./types";
 
@@ -8,6 +9,7 @@ const IMAGE_MODEL = process.env.IMAGE_MODEL || "openai/gpt-image-2";
 // Les noms de variables sont acceptés en majuscules ou en minuscules.
 const CLAUDE_KEY = process.env.ANTHROPIC_API_KEY || process.env.anthropic_api_key;
 const GEMINI_KEY = process.env.GEMINI_API_KEY || process.env.gemini_api_key;
+const KIE_KEY = process.env.KIE_API_KEY || process.env.kie_api_key;
 
 // Pas de compte : le code d'espace sert de clé. popote_hit() compte les appels du jour et coupe au-delà du plafond.
 export async function spaceClient(code: string | null) {
@@ -131,7 +133,32 @@ export async function storeImage(db: SupabaseClient, uid: string, data: Uint8Arr
   return db.storage.from("popote").getPublicUrl(path).data.publicUrl;
 }
 
+// Kie : on crée une tâche, puis on interroge son état jusqu'à obtenir l'image.
+async function kieImage(prompt: string) {
+  const headers = { "content-type": "application/json", authorization: `Bearer ${KIE_KEY}` };
+  const made = await fetch("https://api.kie.ai/api/v1/jobs/createTask", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ model: process.env.KIE_MODEL || "google/nano-banana", input: { prompt, output_format: "jpeg", aspect_ratio: "4:5" } }),
+  }).then((r) => r.json());
+  const id = made?.data?.taskId;
+  if (!id) throw new Error(made?.msg || "Kie n'a pas lancé l'image.");
+  for (let i = 0; i < 45; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const task = (await fetch(`https://api.kie.ai/api/v1/jobs/recordInfo?taskId=${id}`, { headers }).then((r) => r.json()))?.data;
+    if (task?.state === "fail") throw new Error(task.failMsg || "Kie n'a pas pu créer l'image.");
+    if (task?.state === "success") {
+      const url = JSON.parse(task.resultJson || "{}").resultUrls?.[0];
+      const img = url ? await download(url, 5_000_000) : null;
+      if (!img) throw new Error("L'image de Kie est illisible.");
+      return img;
+    }
+  }
+  throw new Error("L'image met trop de temps à arriver.");
+}
+
 export async function drawCover(title: string, summary: string) {
+  if (KIE_KEY) return kieImage(`Photo culinaire réaliste et appétissante de : ${title}. ${summary} Plat dressé dans une assiette sur une table, vue de trois quarts, lumière naturelle douce, faible profondeur de champ. Aucun texte, aucun logo, aucune personne.`);
   const { images } = await generateImage({
     model: IMAGE_MODEL,
     prompt: `Photo culinaire réaliste et appétissante de : ${title}. ${summary} Plat dressé dans une assiette sur une table, vue de trois quarts, lumière naturelle douce, faible profondeur de champ. Aucun texte, aucun logo, aucune personne.`,

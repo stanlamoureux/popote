@@ -39,6 +39,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.querySelector('link[rel="manifest"]')?.setAttribute("href", `/api/manifest?espace=${space}`);
+    // Au retour dans l'appli (après un partage depuis Insta par exemple), on recharge les recettes.
+    const refresh = () => {
+      if (document.visibilityState === "visible")
+        supabase.from("popote_recipes").select("*").order("created_at", { ascending: false }).then((r) => r.data && setRecipes(r.data as Recipe[]));
+    };
+    document.addEventListener("visibilitychange", refresh);
+    const timer = setInterval(refresh, 20000);
     Promise.all([
       supabase.from("popote_recipes").select("*").order("created_at", { ascending: false }),
       supabase.from("popote_folders").select("*").order("created_at"),
@@ -49,6 +56,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPriceList(((p.data as PriceItem[]) || []).map((x) => ({ ...x, carrefour: Number(x.carrefour), lidl: Number(x.lidl) })));
       setLoaded(true);
     });
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      clearInterval(timer);
+    };
   }, []);
 
   const toast = useCallback((msg: string) => {
@@ -91,6 +102,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveDraft: async (d) => {
         const recipe = check(await supabase.from("popote_recipes").insert({ ...d, source: "idée" }).select().single()) as Recipe;
         setRecipes((l) => [recipe, ...l]);
+        // La photo du plat se fabrique en arrière-plan et s'affiche quand elle est prête.
+        api({ action: "cover", id: recipe.id })
+          .then(({ image_url }) => setRecipes((l) => l.map((r) => (r.id === recipe.id ? { ...r, image_url } : r))))
+          .catch(() => {});
         return recipe;
       },
       updateRecipe: async (id, patch) => {

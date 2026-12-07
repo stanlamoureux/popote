@@ -3,7 +3,7 @@
 import { FolderPlus, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Btn, Cover, RecipeCard, Sheet } from "@/components/ui";
+import { Btn, Cover, RecipeCard, Sheet, Simmer } from "@/components/ui";
 import { useApp } from "@/lib/store";
 import type { Recipe } from "@/lib/types";
 
@@ -56,7 +56,9 @@ export default function Home() {
           <p className="mb-3 text-sm font-semibold text-muted">{found.length ? `${found.length} résultat${found.length > 1 ? "s" : ""}` : "Aucune recette ne correspond. Essaie un ingrédient."}</p>
           <div className="grid grid-cols-2 gap-3">{found.map((r) => <RecipeCard key={r.id} recipe={r} />)}</div>
         </section>
-      ) : !loaded ? null : !recipes.length && !folders.length ? (
+      ) : !loaded ? (
+        <Simmer label="Je sors tes recettes…" />
+      ) : !recipes.length && !folders.length ? (
         <section className="mt-10 rounded-[2rem] bg-ink p-6 text-paper">
           <h2 className="display text-3xl">Ta première recette est à un lien d'ici.</h2>
           <p className="mt-3 text-paper/75">Sur Insta ou TikTok, appuie sur Partager puis Copier le lien. Reviens ici et colle-le : je sors les ingrédients, les étapes et le prix.</p>

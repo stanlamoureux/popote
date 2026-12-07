@@ -2,7 +2,7 @@
 
 import { Minus, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Btn, Chip, emojiFor, PriceTag, RecipeCard, Simmer } from "@/components/ui";
 import { useApp, type Draft } from "@/lib/store";
 import { euro, recipeCost, STORES, type Store } from "@/lib/types";
@@ -37,6 +37,12 @@ export default function BudgetPlanner() {
   const [error, setError] = useState("");
   const [plan, setPlan] = useState(memo);
   const perMeal = budget / meals;
+  const result = useRef<HTMLElement>(null);
+  const fresh = useRef(false);
+  useEffect(() => {
+    if (fresh.current && plan) result.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    fresh.current = false;
+  }, [plan]);
 
   async function compose() {
     setBusy(true);
@@ -44,6 +50,7 @@ export default function BudgetPlanner() {
     try {
       const { recipes } = await api({ action: "ideas", mode: "plan", store, budget, meals, servings: people, tags: styles.join(", ") });
       memo = { store, budget, list: recipes };
+      fresh.current = true;
       setPlan(memo);
     } catch (e: any) {
       setError(e.message);
@@ -114,7 +121,7 @@ export default function BudgetPlanner() {
         <Simmer label={`Je fais les comptes chez ${STORES[store]}…`} />
       ) : plan && plan.list.length ? (
         <>
-          <section className="ticket-wrap mt-8" aria-label="Résumé du panier">
+          <section ref={result} className="ticket-wrap mt-8 scroll-mt-4" aria-label="Résumé du panier">
             <div className="ticket">
               <div className="flex items-end justify-between gap-3">
                 <div>
