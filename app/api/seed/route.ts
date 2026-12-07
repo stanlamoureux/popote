@@ -15,6 +15,27 @@ export async function GET(req: Request) {
   if (!auth) return new Response("Plafond du jour atteint.", { status: 429 });
   const { db } = auth;
 
+  // /api/seed?photos=10&offset=0 : fabrique les photos manquantes des recettes déjà en banque.
+  const photos = Math.min(10, Number(q.get("photos")) || 0);
+  if (photos) {
+    const offset = Math.max(0, Number(q.get("offset")) || 0);
+    after(async () => {
+      const { data } = await db.from("popote_recipes").select("id,title,summary").is("image_url", null).order("created_at").range(offset, offset + photos - 1);
+      await Promise.all(
+        (data || []).map(async (r) => {
+          try {
+            const img = await drawCover(r.title, r.summary);
+            const url = await storeImage(db, "banque", img.data, img.type);
+            if (url) await db.rpc("popote_bank_image", { rid: r.id, url });
+          } catch (e) {
+            console.warn("[popote seed photo]", r.title, e instanceof Error ? e.message : e);
+          }
+        })
+      );
+    });
+    return new Response(`Banque : ${photos} photos en préparation. Kie : ${hasKie ? "oui" : "non, clé absente"}.`, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+
   after(async () => {
     try {
       const items = await catalog(db);
