@@ -33,7 +33,7 @@ export async function runImport(db: SupabaseClient, space: string, body: Input):
     askJSON(rules(items), [
       { type: "text", text: `Transforme ce contenu en fiche recette.\n\n${intro}` },
       ...(photo ? [{ type: "file" as const, data: photo[2], mediaType: photo[1] }] : []),
-      ...(withVideo && video ? [{ type: "file" as const, data: video.data, mediaType: "video/mp4" }] : []),
+      ...(withVideo && video ? [{ type: "file" as const, data: video.data, mediaType: "video/mp4", url: src.video }] : []),
     ]);
   let raw;
   try {

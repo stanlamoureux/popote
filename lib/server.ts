@@ -51,7 +51,7 @@ Catalogue (clé | produit | unité${store ? " | paquet vendu en rayon et son pri
 ${lines}`;
 }
 
-type Part = { type: "text"; text: string } | { type: "file"; data: Uint8Array | string; mediaType: string };
+type Part = { type: "text"; text: string } | { type: "file"; data: Uint8Array | string; mediaType: string; url?: string };
 
 // Avec une clé ANTHROPIC_API_KEY, on appelle Claude en direct (texte et images, pas de vidéo). Sinon, Vercel AI Gateway.
 async function askClaude(system: string, content: Part[]) {
@@ -87,19 +87,51 @@ async function askGemini(system: string, content: Part[]) {
   return ((out?.candidates?.[0]?.content?.parts || []) as { text?: string }[]).map((c) => c.text || "").join("");
 }
 
-// Ordre : Gemini s'il y a une vidéo (ou si c'est la seule clé), sinon Claude, sinon Vercel AI Gateway.
-export async function askJSON(system: string, content: Part[]) {
-  let text = "";
-  if (GEMINI_KEY) {
+// Gemini servi par Kie (format OpenAI), payé avec les crédits Kie. Les images partent en data URL, la vidéo par son lien.
+const KIE_CHAT = (process.env.KIE_CHAT_MODELS || "gemini-2.5-flash,gemini-3-flash").split(",");
+async function askKie(system: string, content: Part[]) {
+  const parts = content.flatMap((p): object[] => {
+    if (p.type === "text") return [{ type: "text", text: p.text }];
+    if (p.mediaType.startsWith("image/")) return [{ type: "image_url", image_url: { url: `data:${p.mediaType};base64,${typeof p.data === "string" ? p.data : Buffer.from(p.data).toString("base64")}` } }];
+    return p.url ? [{ type: "image_url", image_url: { url: p.url } }] : [];
+  });
+  let last = "";
+  for (const model of KIE_CHAT) {
     try {
-      text = await askGemini(system, content);
+      const res = await fetch(`https://api.kie.ai/${model}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${KIE_KEY}` },
+        body: JSON.stringify({ messages: [{ role: "system", content: system }, { role: "user", content: parts }], stream: false, include_thoughts: false, reasoning_effort: "low" }),
+        signal: AbortSignal.timeout(150000),
+      });
+      const out = await res.json().catch(() => null);
+      const text = out?.choices?.[0]?.message?.content;
+      if (typeof text === "string" && text.trim()) return text;
+      last = `${model} : ${String(out?.msg || out?.error?.message || res.status).slice(0, 200)}`;
     } catch (e) {
-      if (!CLAUDE_KEY) throw e;
-      console.warn("[popote] Gemini a échoué, essai avec Claude :", e instanceof Error ? e.message : e);
-      text = await askClaude(system, content);
+      last = `${model} : ${e instanceof Error ? e.message : e}`;
     }
-  } else if (CLAUDE_KEY) text = await askClaude(system, content);
-  else text = (await generateText({ model: MODEL, system, messages: [{ role: "user", content }], temperature: 0.4 })).text;
+  }
+  throw new Error(last || "Kie n'a pas répondu.");
+}
+
+// Ordre : Gemini en direct, puis Gemini via Kie, puis Claude, sinon Vercel AI Gateway. On passe au suivant quand un compte est à sec.
+export async function askJSON(system: string, content: Part[]) {
+  const chain: [string, () => Promise<string>][] = [];
+  if (GEMINI_KEY) chain.push(["Gemini", () => askGemini(system, content)]);
+  if (KIE_KEY) chain.push(["Kie", () => askKie(system, content)]);
+  if (CLAUDE_KEY) chain.push(["Claude", () => askClaude(system, content)]);
+  if (!chain.length) chain.push(["Gateway", async () => (await generateText({ model: MODEL, system, messages: [{ role: "user", content }], temperature: 0.4 })).text]);
+  let text = "";
+  for (const [name, run] of chain) {
+    try {
+      text = await run();
+      if (text.includes("{")) break;
+    } catch (e) {
+      console.warn(`[popote] ${name} a échoué :`, e instanceof Error ? e.message : e);
+      if (name === chain[chain.length - 1][0]) throw e;
+    }
+  }
   const a = text.indexOf("{");
   const b = text.lastIndexOf("}");
   if (a < 0 || b <= a) throw new Error("Réponse illisible, réessaie.");
@@ -208,6 +240,14 @@ export async function geminiCheck() {
   try {
     const t = await askGemini("Réponds en JSON.", [{ type: "text", text: 'Réponds {"ok":true}' }]);
     return `répond : ${t.slice(0, 60)}`;
+  } catch (e) {
+    return `erreur : ${e instanceof Error ? e.message.slice(0, 300) : e}`;
+  }
+}
+export async function kieChatCheck() {
+  if (!KIE_KEY) return "clé absente";
+  try {
+    return `répond : ${(await askKie("Réponds en JSON.", [{ type: "text", text: 'Réponds {"ok":true}' }])).slice(0, 60)}`;
   } catch (e) {
     return `erreur : ${e instanceof Error ? e.message.slice(0, 300) : e}`;
   }

@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { askJSON, catalog, clean, drawCover, geminiCheck, hasKie, kieCheck, rules, spaceClient, storeImage } from "@/lib/server";
+import { askJSON, catalog, clean, drawCover, geminiCheck, hasKie, kieChatCheck, kieCheck, rules, spaceClient, storeImage } from "@/lib/server";
 import { download, fetchSource } from "@/lib/extract";
 import { BANK } from "@/lib/supabase";
 
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     const video = src.video ? await download(src.video, 18_000_000) : null;
     return Response.json({ platform: src.platform, author: src.author, text: src.text.slice(0, 600), textLength: src.text.length, image: Boolean(src.image), videoLink: Boolean(src.video), videoBytes: video?.data.byteLength ?? 0 });
   }
-  if (q.get("test")) return new Response(`Kie : ${await kieCheck()}\nGemini : ${await geminiCheck()}`, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (q.get("test")) return new Response(`Kie : ${await kieCheck()}\nGemini direct : ${await geminiCheck()}\nGemini via Kie : ${await kieChatCheck()}`, { headers: { "content-type": "text/plain; charset=utf-8" } });
   const auth = await spaceClient(BANK);
   if (!auth) return new Response("Plafond du jour atteint.", { status: 429 });
   const { db } = auth;
