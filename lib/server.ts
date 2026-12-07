@@ -7,9 +7,11 @@ import type { Ingredient, PriceItem, Store } from "./types";
 const MODEL = process.env.AI_MODEL || "google/gemini-3.8-flash";
 const IMAGE_MODEL = process.env.IMAGE_MODEL || "openai/gpt-image-2";
 // Les noms de variables sont acceptés en majuscules ou en minuscules.
-const CLAUDE_KEY = process.env.ANTHROPIC_API_KEY || process.env.anthropic_api_key;
-const GEMINI_KEY = process.env.GEMINI_API_KEY || process.env.gemini_api_key;
-const KIE_KEY = process.env.KIE_API_KEY || process.env.kie_api_key;
+// Une clé collée plusieurs fois ou avec des retours à la ligne : on ne garde que le premier morceau.
+const key = (v?: string) => (v || "").trim().split(/\s+/)[0] || undefined;
+const CLAUDE_KEY = key(process.env.ANTHROPIC_API_KEY || process.env.anthropic_api_key);
+const GEMINI_KEY = key(process.env.GEMINI_API_KEY || process.env.gemini_api_key);
+const KIE_KEY = key(process.env.KIE_API_KEY || process.env.kie_api_key);
 export const hasKie = Boolean(KIE_KEY);
 
 // Pas de compte : le code d'espace sert de clé. popote_hit() compte les appels du jour et coupe au-delà du plafond.
