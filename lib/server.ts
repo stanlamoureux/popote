@@ -87,13 +87,17 @@ async function askGemini(system: string, content: Part[]) {
 
 // Ordre : Gemini s'il y a une vidéo (ou si c'est la seule clé), sinon Claude, sinon Vercel AI Gateway.
 export async function askJSON(system: string, content: Part[]) {
-  const video = content.some((p) => p.type === "file" && p.mediaType.startsWith("video/"));
-  const text =
-    GEMINI_KEY && (video || !CLAUDE_KEY)
-      ? await askGemini(system, content)
-      : CLAUDE_KEY
-        ? await askClaude(system, content)
-        : (await generateText({ model: MODEL, system, messages: [{ role: "user", content }], temperature: 0.4 })).text;
+  let text = "";
+  if (GEMINI_KEY) {
+    try {
+      text = await askGemini(system, content);
+    } catch (e) {
+      if (!CLAUDE_KEY) throw e;
+      console.warn("[popote] Gemini a échoué, essai avec Claude :", e instanceof Error ? e.message : e);
+      text = await askClaude(system, content);
+    }
+  } else if (CLAUDE_KEY) text = await askClaude(system, content);
+  else text = (await generateText({ model: MODEL, system, messages: [{ role: "user", content }], temperature: 0.4 })).text;
   const a = text.indexOf("{");
   const b = text.lastIndexOf("}");
   if (a < 0 || b <= a) throw new Error("Réponse illisible, réessaie.");

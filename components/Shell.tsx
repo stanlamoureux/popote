@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, Camera, ClipboardPaste, Link2, PenLine, Plus, Refrigerator, Sparkles, Tag } from "lucide-react";
+import { Bookmark, Camera, ClipboardPaste, Heart, Link2, PenLine, Plus, Refrigerator, Sparkles, Tag } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -153,8 +153,9 @@ function AddSheet() {
 
 const TABS = [
   { href: "/", label: "Recettes", icon: Bookmark },
-  { href: "/petits-prix", label: "Petits prix", icon: Tag },
+  { href: "/petits-prix", label: "Menus", icon: Tag },
   { href: "/frigo", label: "Frigo", icon: Refrigerator },
+  { href: "/favoris", label: "Préférées", icon: Heart },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {

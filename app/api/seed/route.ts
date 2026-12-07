@@ -3,7 +3,7 @@ import { askJSON, catalog, clean, drawCover, hasKie, rules, spaceClient, storeIm
 import { BANK } from "@/lib/supabase";
 
 export const maxDuration = 300;
-const TAGS = ["Équilibré", "Healthy", "Protéiné", "Végétarien", "Rapide", "Réconfortant", "Sans four"];
+const TAGS = ["Équilibré", "Healthy", "Protéiné", "Végétarien", "Rapide", "Réconfortant", "Sans four", "Française", "Italienne", "Mexicaine", "Indienne", "Chinoise", "Africaine", "Antillaise", "Américaine"];
 
 // Remplit la banque de recettes partagée : /api/seed?theme=...&n=9
 // Chaque appel invente n recettes sur un thème, fabrique leur photo, puis les range dans la banque.

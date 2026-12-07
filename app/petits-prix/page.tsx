@@ -9,6 +9,7 @@ import { BANK, dbFor } from "@/lib/supabase";
 import { euro, recipeCost, STORES, type PriceItem, type Recipe, type Store } from "@/lib/types";
 
 const STYLES: [string, string][] = [["Équilibré", "⚖️"], ["Healthy", "🥗"], ["Protéiné", "💪"], ["Végétarien", "🥦"], ["Rapide", "⚡"], ["Réconfortant", "🍲"], ["Sans four", "🍳"]];
+const CUISINES: [string, string][] = [["Française", "🇫🇷"], ["Italienne", "🇮🇹"], ["Mexicaine", "🇲🇽"], ["Indienne", "🇮🇳"], ["Chinoise", "🇨🇳"], ["Africaine", "🌍"], ["Antillaise", "🌴"], ["Américaine", "🇺🇸"]];
 const WAITING = ["Je parcours les rayons…", "Je compare les prix au kilo…", "Je compose des assiettes équilibrées…", "Je vérifie que ça rentre dans le budget…", "J'écris la liste de courses…"];
 let memo: { store: Store; budget: number; list: Draft[] } | null = null;
 let bankCache: Recipe[] | null = null;
@@ -19,7 +20,7 @@ function pick(bank: Recipe[], prices: Map<string, PriceItem>, store: Store, peop
     .map((r) => {
       const f = people / r.servings;
       const draft: Draft = { title: r.title, summary: r.summary, total_min: r.total_min, servings: people, difficulty: r.difficulty, steps: r.steps, image_url: r.image_url, ingredients: r.ingredients.map((i) => ({ ...i, qty: i.qty == null ? null : i.qty * f, base: i.base == null ? null : i.base * f })) };
-      return { draft, cost: recipeCost(draft, prices, store)?.total || 0, fit: styles.filter((s) => r.tags?.includes(s)).length + Math.random() };
+      return { draft, cost: recipeCost(draft, prices, store)?.total || 0, fit: styles.filter((s) => r.tags?.includes(s)).length * 2 + Math.random() };
     })
     .filter((x) => x.cost > 0)
     .sort((a, b) => b.fit - a.fit);
@@ -158,6 +159,19 @@ export default function BudgetPlanner() {
         })}
       </div>
 
+      <h2 className="mb-2 mt-5 text-sm font-bold text-muted">Quelle cuisine ?</h2>
+      <div className="flex flex-wrap gap-2">
+        {CUISINES.map(([name, emoji]) => {
+          const on = styles.includes(name);
+          return (
+            <button key={name} aria-pressed={on} onClick={() => setStyles((l) => (on ? l.filter((x) => x !== name) : [...l, name]))} className={`chip flex items-center gap-1.5 rounded-full py-2 pl-2.5 pr-3.5 text-sm font-semibold transition ${on ? "bg-ink text-paper" : "bg-card"}`}>
+              <span className="text-base leading-none" aria-hidden>{emoji}</span>
+              {name}
+            </button>
+          );
+        })}
+      </div>
+
       <Btn className="mt-6" onClick={fromBank} disabled={busy || budget < 5 || !bank.length}>{budget < 5 ? "Choisis un budget" : !bank.length ? "La banque se remplit…" : `Voir mes ${count} recette${count > 1 ? "s" : ""}`}</Btn>
       <button onClick={invent} disabled={busy || budget < 5} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-bold text-ink disabled:opacity-40">
         <Sparkles size={17} />
@@ -197,7 +211,7 @@ export default function BudgetPlanner() {
                 ))}
               </ul>
               {extras.size > 0 && <p className="mt-3 text-xs text-muted">Non chiffrés : {[...extras].slice(0, 12).join(", ")}.</p>}
-              <p className="mt-2 text-xs text-muted">Prix estimés au prorata des quantités utilisées, pas des relevés en rayon.</p>
+              <p className="mt-2 text-xs text-muted">Coût des quantités réellement utilisées (200 g de pâtes sur un paquet de 500 g, par exemple). À la caisse tu paies les paquets entiers, et le reste sert aux repas suivants.</p>
             </div>
           </section>
 
