@@ -88,7 +88,7 @@ async function askGemini(system: string, content: Part[]) {
 }
 
 // Gemini servi par Kie (format OpenAI), payé avec les crédits Kie. Les images partent en data URL, la vidéo par son lien.
-const KIE_CHAT = (process.env.KIE_CHAT_MODELS || "gemini-3-flash,gemini-2.5-flash,gemini-3.5-flash,gemini-3.1-flash,gemini-2.5-pro,gemini-3.1-pro").split(",");
+const KIE_CHAT = (process.env.KIE_CHAT_MODELS || "gemini-3.1-pro,gemini-2.5-pro,gemini-3-flash,gemini-2.5-flash").split(",");
 let good = "";
 async function askKie(system: string, content: Part[]) {
   const parts = content.flatMap((p): object[] => {
