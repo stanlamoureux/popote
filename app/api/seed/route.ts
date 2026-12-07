@@ -1,5 +1,6 @@
 import { after } from "next/server";
-import { askJSON, catalog, clean, drawCover, hasKie, kieCheck, rules, spaceClient, storeImage } from "@/lib/server";
+import { askJSON, catalog, clean, drawCover, geminiCheck, hasKie, kieCheck, rules, spaceClient, storeImage } from "@/lib/server";
+import { download, fetchSource } from "@/lib/extract";
 import { BANK } from "@/lib/supabase";
 
 export const maxDuration = 300;
@@ -11,7 +12,12 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const theme = (q.get("theme") || "plats du quotidien, simples et pas chers").slice(0, 300);
   const n = Math.min(10, Math.max(1, Number(q.get("n")) || 8));
-  if (q.get("test")) return new Response(`Kie : ${await kieCheck()}`, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (q.get("probe")) {
+    const src = await fetchSource(q.get("probe")!).catch((e) => ({ platform: "erreur", text: String(e), image: undefined, video: undefined, author: undefined }));
+    const video = src.video ? await download(src.video, 18_000_000) : null;
+    return Response.json({ platform: src.platform, author: src.author, text: src.text.slice(0, 600), textLength: src.text.length, image: Boolean(src.image), videoLink: Boolean(src.video), videoBytes: video?.data.byteLength ?? 0 });
+  }
+  if (q.get("test")) return new Response(`Kie : ${await kieCheck()}\nGemini : ${await geminiCheck()}`, { headers: { "content-type": "text/plain; charset=utf-8" } });
   const auth = await spaceClient(BANK);
   if (!auth) return new Response("Plafond du jour atteint.", { status: 429 });
   const { db } = auth;

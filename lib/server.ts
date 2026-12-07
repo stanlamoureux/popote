@@ -201,3 +201,14 @@ export async function kieCheck() {
     return `injoignable : ${e instanceof Error ? e.message : e}`;
   }
 }
+
+// Diagnostic : dit si Gemini répond avec la clé installée, sans jamais montrer la clé.
+export async function geminiCheck() {
+  if (!GEMINI_KEY) return "clé absente";
+  try {
+    const t = await askGemini("Réponds en JSON.", [{ type: "text", text: 'Réponds {"ok":true}' }]);
+    return `répond : ${t.slice(0, 60)}`;
+  } catch (e) {
+    return `erreur : ${e instanceof Error ? e.message.slice(0, 300) : e}`;
+  }
+}
