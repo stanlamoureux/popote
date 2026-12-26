@@ -3,9 +3,10 @@
 import { ListChecks, Minus, Plus, RefreshCw, Shuffle, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { Btn, emojiFor, RecipeCard } from "@/components/ui";
 import { PRICES_DATE } from "@/lib/packs";
+import { banned } from "@/lib/prefs";
 import { pick, planMemo, scaled } from "@/lib/plan";
 import { useApp, type Draft } from "@/lib/store";
 import { amount, basket, euro, leftText, STORES, suggest, type Store } from "@/lib/types";
@@ -28,7 +29,7 @@ function Stepper({ label, value, set, min, max }: { label: string; value: number
 
 export default function BudgetPlanner() {
   const router = useRouter();
-  const { api, bank, setDraft, saveDraft, prices, shop, setShop, shopping, startShopping, toast } = useApp();
+  const { api, bank, ban, setDraft, saveDraft, prices, shop, setShop, shopping, startShopping, toast } = useApp();
   const [wish, setWish] = useState("");
   const memo = planMemo.current;
   const store = shop;
@@ -41,7 +42,9 @@ export default function BudgetPlanner() {
   const [tick, setTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState("");
-  const [plan, setPlan] = useState(memo);
+  const [kept, setPlan] = useState(memo);
+  // Un menu composé avant un changement d'exclusions est nettoyé à l'affichage.
+  const plan = useMemo(() => (kept ? { ...kept, list: kept.list.filter((r) => !banned(r, ban)) } : kept), [kept, ban]);
   const result = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -105,7 +108,7 @@ export default function BudgetPlanner() {
 
   return (
     <main className="px-4 pt-[max(1rem,env(safe-area-inset-top))]">
-      <h1 className="display text-[40px]">Menus à petit prix</h1>
+      <h1 className="display text-[34px]">Mon menu de la semaine</h1>
       {shopping && (
         <Link href="/courses" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-[#1f4d33]">
           <ListChecks size={20} />
@@ -161,6 +164,11 @@ export default function BudgetPlanner() {
           );
         })}
       </div>
+
+      <Link href="/compte#regime" className="mt-5 flex items-center gap-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-[#1f4d33]">
+        <span className="min-w-0 flex-1 text-sm font-bold">{ban.labels.length ? `Sans ${ban.labels.join(", ")}` : "Un ingrédient que tu ne manges pas ?"}</span>
+        <span className="shrink-0 text-sm font-extrabold">{ban.labels.length ? "Modifier" : "Exclure"}</span>
+      </Link>
 
       <h2 className="mb-2 mt-5 text-sm font-bold text-muted">Une demande pour l'IA ?</h2>
       <textarea value={wish} onChange={(e) => setWish(e.target.value)} rows={2} maxLength={400} aria-label="Ce que tu veux de différent" placeholder="Sans porc, plus de légumes, un plat de fête le samedi, pas de poisson…" className="w-full rounded-2xl bg-card px-4 py-3 text-[15px] font-medium outline-none placeholder:text-muted/80 focus:ring-2 focus:ring-ink" />

@@ -1,17 +1,15 @@
 "use client";
 
-import { ArrowRight, FolderPlus, Link2, ListChecks, Search, UserRound } from "lucide-react";
+import { FolderPlus, ListChecks, Search, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { InstallCard } from "@/components/Install";
-import { Btn, Cover, RecipeCard, Sheet, Simmer } from "@/components/ui";
-import { pick, planMemo, scaled } from "@/lib/plan";
+import { Avatar, Btn, Cover, RecipeCard, Sheet, Simmer } from "@/components/ui";
+import { scaled } from "@/lib/plan";
 import { useApp } from "@/lib/store";
-import { basket, euro, STORES, suggest, type Recipe } from "@/lib/types";
+import { STORES, type Recipe } from "@/lib/types";
 
 const FILTERS = ["Pour toi", "Rapide", "Healthy", "Protéiné", "Végétarien", "Réconfortant", "Italienne", "Indienne", "Mexicaine", "Chinoise", "Africaine", "Antillaise", "Française", "Américaine"];
-const HERO = { budget: 40, meals: 5, people: 2 };
 
 // Un tirage stable sur la journée : la sélection ne change pas à chaque affichage.
 function daily(salt = 0) {
@@ -42,7 +40,7 @@ function Pile({ href, name, list }: { href: string; name: string; list: Recipe[]
 
 export default function Home() {
   const router = useRouter();
-  const { recipes, bank, folders, prices, shop, shopping, loaded, addFolder, setAddOpen, setDraft, toast } = useApp();
+  const { recipes, bank, folders, shop, shopping, prefs, ban, loaded, addFolder, setAddOpen, setDraft, toast } = useApp();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState(FILTERS[0]);
   const [hello, setHello] = useState("Bonjour");
@@ -59,14 +57,11 @@ export default function Home() {
     router.push("/recette/apercu");
   };
 
-  // Le menu du jour : cinq dîners pour deux dans 40 euros, avec ce qu'il reste à la caisse.
-  const hero = useMemo(() => {
-    if (!bank.length || !prices.size) return null;
-    const list = pick(bank, prices, shop, HERO.people, HERO.meals, HERO.budget, [], daily());
-    if (list.length < 3) return null;
-    const b = basket(list, prices, shop);
-    return { list, left: HERO.budget - b.total, more: suggest(b.leftovers, bank, prices, list.map((r) => r.title)).length, cover: list.find((r) => r.image_url) || list[0] };
-  }, [bank, prices, shop]);
+  // L'assiette du gros bouton : une photo de la banque, la même toute la journée.
+  const plate = useMemo(() => {
+    const withPhoto = bank.filter((r) => r.image_url);
+    return withPhoto.length ? withPhoto[Math.floor(daily(3)() * withPhoto.length)] : null;
+  }, [bank]);
   const shelf = useMemo(() => {
     const rand = daily(7);
     const pool = filter === FILTERS[0] ? bank : bank.filter((r) => (filter === "Rapide" ? r.tags?.includes("Rapide") || (r.total_min || 99) <= 25 : r.tags?.includes(filter)));
@@ -78,16 +73,44 @@ export default function Home() {
       <div className="px-5">
         <div className="flex h-11 items-center justify-between">
           <span className="text-[15px] font-extrabold tracking-tight text-mustard">Popote</span>
-          <Link href="/compte" aria-label="Mon espace" className="flex h-11 w-11 items-center justify-center rounded-full bg-[#e6f2ea] text-mustard"><UserRound size={20} strokeWidth={2.4} /></Link>
+          <Link href="/compte" aria-label={prefs.name ? "Mon profil et mes options" : "Choisis ton prénom"} className="flex items-center gap-2.5">
+            {!prefs.name && <span className="rounded-full bg-[#e6f2ea] px-3 py-1.5 text-[13px] font-bold text-[#1f4d33]">Ton prénom ?</span>}
+            <Avatar />
+          </Link>
         </div>
-        <h1 className="display mt-4 text-[34px]">{hello}, on cuisine quoi ?</h1>
-        <div className="mt-4 flex gap-2.5">
-          <label className="flex h-[52px] flex-1 items-center gap-2.5 rounded-[1.1rem] bg-card px-4 text-muted">
-            <Search size={20} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Un plat, un ingrédient" aria-label="Chercher une recette" className="w-full bg-transparent text-[15px] font-semibold text-ink outline-none placeholder:text-muted" />
-          </label>
-          <button onClick={() => setAddOpen(true)} aria-label="Coller un lien Instagram ou TikTok" className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[1.1rem] bg-ink text-white active:scale-95"><Link2 size={22} /></button>
+        <p className="mt-5 text-[15px] font-bold text-muted">{hello}{prefs.name ? ` ${prefs.name}` : ""},</p>
+        <h1 className="display mt-0.5 text-[34px]">On mange quoi aujourd'hui ?</h1>
+      </div>
+
+      {!needle && (
+        <div className="mt-7 flex flex-col items-center px-5">
+          <Link href="/petits-prix" aria-label="Composer mon menu" className="relative flex h-[204px] w-[204px] items-center justify-center active:scale-[0.97]" style={{ transition: "transform .15s" }}>
+            <span className="pulse-ring" aria-hidden />
+            <span className="pulse-ring" aria-hidden />
+            <span className="pulse-ring" aria-hidden />
+            <span className="pulse-core relative block h-[176px] w-[176px] overflow-hidden rounded-full border-[5px] border-white bg-[#cfe3d4] shadow-[0_24px_50px_-18px_rgba(30,122,70,0.75)]">
+              {plate ? <Cover recipe={plate} className="h-full w-full" /> : null}
+              <span className="absolute inset-0 bg-gradient-to-t from-[#16181d]/55 via-transparent to-transparent" />
+              <span className="absolute inset-x-0 bottom-4 flex justify-center">
+                <span className="flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[13px] font-extrabold text-mustard"><UtensilsCrossed size={15} strokeWidth={2.6} />Trouver</span>
+              </span>
+            </span>
+          </Link>
+          <p className="mt-6 text-center text-[15px] font-bold">Touche l'assiette, je compose ton menu</p>
+          <Link href="/petits-prix" className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[13px] font-bold text-muted">
+            <span>OK pour</span>
+            <span className="rounded-full bg-card px-2.5 py-1 text-ink">{STORES[shop]}</span>
+            {ban.labels.slice(0, 3).map((l) => <span key={l} className="rounded-full bg-[#e6f2ea] px-2.5 py-1 text-[#1f4d33]">sans {l}</span>)}
+            {ban.labels.length > 3 && <span className="rounded-full bg-[#e6f2ea] px-2.5 py-1 text-[#1f4d33]">+{ban.labels.length - 3}</span>}
+          </Link>
         </div>
+      )}
+
+      <div className="mt-7 px-5">
+        <label className="flex h-[52px] items-center gap-2.5 rounded-[1.1rem] bg-card px-4 text-muted">
+          <Search size={20} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un plat, un ingrédient" aria-label="Chercher une recette" className="w-full bg-transparent text-[15px] font-semibold text-ink outline-none placeholder:text-muted" />
+        </label>
       </div>
 
       {found ? (
@@ -114,7 +137,6 @@ export default function Home() {
             ))}
           </div>
 
-          <InstallCard />
           {shopping && (
             <Link href="/courses" className="mx-5 mt-4 flex items-center gap-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-[#1f4d33]">
               <ListChecks size={20} />
@@ -122,22 +144,6 @@ export default function Home() {
               <span className="text-sm font-extrabold">Ouvrir</span>
             </Link>
           )}
-          {hero && filter === FILTERS[0] && (
-            <div className="mt-4 px-5">
-              <Link href="/petits-prix" onClick={() => (planMemo.current = { store: shop, budget: HERO.budget, list: hero.list })} className="card-photo relative block h-[210px] overflow-hidden rounded-[1.9rem] bg-[#cfe3d4]">
-                <Cover recipe={hero.cover} className="absolute inset-0 h-full w-full" />
-                <span className="absolute left-4 top-4 rounded-full bg-white px-3 py-1.5 text-[13px] font-extrabold text-mustard">Budget {HERO.budget} €</span>
-                <span className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-[1.25rem] bg-white px-4 py-3">
-                  <span className="min-w-0">
-                    <span className="block text-[17px] font-extrabold tracking-tight">{hero.list.length} dîners pour {HERO.people} chez {STORES[shop]}</span>
-                    <span className="mt-0.5 block text-[13px] font-semibold text-muted">Il te restera {euro(Math.max(0, hero.left))}{hero.more ? ` et ${hero.more} plat${hero.more > 1 ? "s" : ""} de plus` : ""}</span>
-                  </span>
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard text-white"><ArrowRight size={20} strokeWidth={2.4} /></span>
-                </span>
-              </Link>
-            </div>
-          )}
-
           <section className="mt-6">
             <div className="flex items-baseline justify-between px-5">
               <h2 className="display text-xl">{filter === FILTERS[0] ? "Idées du jour" : filter}</h2>
@@ -156,8 +162,8 @@ export default function Home() {
             <Simmer label="Je sors tes recettes…" />
           ) : !recipes.length && !folders.length ? (
             <section className="mx-5 mt-7 rounded-[1.9rem] bg-ink p-6 text-white">
-              <h2 className="display text-2xl">Ta première recette est à un lien d'ici.</h2>
-              <p className="mt-2 text-[15px] text-white/75">Sur Insta ou TikTok, appuie sur Partager puis Copier le lien. Colle-le ici : je sors les ingrédients, les étapes et le ticket de caisse.</p>
+              <h2 className="display text-2xl">Ton carnet est vide pour l'instant.</h2>
+              <p className="mt-2 text-[15px] text-white/75">Enregistre un plat qui te plaît, valide un menu, ou ajoute ta propre recette : tout se range ici.</p>
               <Btn variant="mustard" className="mt-5" onClick={() => setAddOpen(true)}>Ajouter une recette</Btn>
             </section>
           ) : (

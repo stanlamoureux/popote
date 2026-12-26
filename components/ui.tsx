@@ -215,3 +215,18 @@ export function Simmer({ label }: { label: string }) {
     </div>
   );
 }
+
+// La pastille de profil : la photo si elle existe, sinon l'initiale. Elle clignote tant qu'aucun prénom n'est enregistré.
+export function Avatar({ size = 44, className = "" }: { size?: number; className?: string }) {
+  const { prefs } = useApp();
+  return (
+    <span className={`relative inline-flex shrink-0 items-center justify-center rounded-full ${prefs.name ? "" : "blink"} ${className}`} style={{ width: size, height: size }}>
+      {prefs.photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={prefs.photo} alt="" className="h-full w-full rounded-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center rounded-full bg-[#e6f2ea] font-extrabold text-mustard" style={{ fontSize: size * 0.42 }}>{prefs.name ? prefs.name[0].toUpperCase() : "?"}</span>
+      )}
+    </span>
+  );
+}

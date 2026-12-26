@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Btn, Cover, emojiFor, Sheet, Simmer } from "@/components/ui";
 import { PRICES_DATE } from "@/lib/packs";
+import { banned } from "@/lib/prefs";
 import { scaled } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import { amount, basket, euro, leftText, qtyLabel, STORES, suggest, type Ingredient, type Recipe, type Store } from "@/lib/types";
@@ -157,7 +158,7 @@ function Cook({ steps, title, brief, onClose }: { steps: string[]; title: string
 export default function RecipePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { recipes, bank, folders, prices, shop: store, setShop: pickStore, draft, loaded, saveDraft, setDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
+  const { recipes, bank, ban, folders, prices, shop: store, setShop: pickStore, draft, loaded, saveDraft, setDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
   const isDraft = id === "apercu";
   const saved = recipes.find((r) => r.id === id);
   const recipe: (Omit<Recipe, "id"> & { id?: string }) | undefined = isDraft && draft ? { ...draft, folder_id: null, favorite: false, image_url: draft.image_url ?? null, source_url: null, source: null, author: null } : saved;
@@ -252,6 +253,14 @@ export default function RecipePage() {
         {recipe.author && <p className="mt-1.5 text-sm font-semibold text-muted">D'après @{recipe.author.replace(/^@/, "")}</p>}
         {recipe.summary && <p className="mt-2 text-[15px] leading-relaxed text-muted">{recipe.summary}</p>}
 
+        {(() => {
+          const hit = banned(recipe, ban);
+          return hit ? (
+            <button onClick={() => { setAsk(`Sans ${ban.labels.join(", sans ")}`); setTweak(true); }} className="mt-3 w-full rounded-2xl bg-[#fde8e4] px-4 py-3 text-left text-sm font-bold text-[#8a2b1c]">
+              Attention : cette recette contient « {hit} », que tu as exclu. Touche ici pour que l'IA la refasse sans.
+            </button>
+          ) : null;
+        })()}
         <button onClick={() => setTweak(true)} className="mt-3 flex items-center gap-2 rounded-full bg-[#e6f2ea] px-3.5 py-2 text-[13px] font-bold text-[#1f4d33] active:scale-95"><Sparkles size={15} />Adapter cette recette avec l'IA</button>
 
         <div role="tablist" aria-label="Parties de la recette" className="mt-4 grid h-11 grid-cols-3 rounded-2xl bg-card p-1 text-center text-sm font-bold">

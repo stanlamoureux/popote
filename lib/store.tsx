@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { banList, banned, NO_PREFS, type Ban, type Prefs } from "./prefs";
 import { BANK, dbFor, space, supabase } from "./supabase";
 import { withPacks, type Basket, type Folder, type PriceItem, type Recipe, type Store } from "./types";
 
@@ -10,6 +11,10 @@ export type Draft = Omit<Recipe, "id" | "folder_id" | "favorite" | "image_url" |
 export type Shopping = { store: Store; total: number; dishes: string[]; lines: { key: string; label: string; detail: string; cost: number; pantry: boolean }[]; extras: string[]; done: string[] };
 
 type Ctx = {
+  prefs: Prefs;
+  setPrefs: (p: Partial<Prefs>) => void;
+  ban: Ban;
+  allBank: Recipe[];
   shopping: Shopping | null;
   startShopping: (store: Store, dishes: string[], b: Basket) => void;
   tick: (key: string) => void;
@@ -45,6 +50,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
   const [shop, setShopState] = useState<Store>("carrefour");
+  const [prefs, setPrefsState] = useState<Prefs>(NO_PREFS);
   const [shopping, setShoppingState] = useState<Shopping | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -53,6 +59,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       if (localStorage.getItem("popote-magasin") === "lidl") setShopState("lidl");
+      const me = localStorage.getItem("popote-profil");
+      if (me) setPrefsState({ ...NO_PREFS, ...JSON.parse(me) });
       const saved = localStorage.getItem("popote-courses");
       if (saved) setShoppingState(JSON.parse(saved));
     } catch {}
@@ -100,22 +108,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const setPrefs = useCallback((patch: Partial<Prefs>) => {
+    setPrefsState((old) => {
+      const v = { ...old, ...patch };
+      try {
+        localStorage.setItem("popote-profil", JSON.stringify(v));
+      } catch {
+        // Stockage plein (photo trop lourde) : on garde le reste sans la photo.
+        try {
+          localStorage.setItem("popote-profil", JSON.stringify({ ...v, photo: "" }));
+        } catch {}
+      }
+      return v;
+    });
+  }, []);
+
   const toast = useCallback((msg: string) => {
     setMessage(msg);
     setTimeout(() => setMessage(""), 3200);
   }, []);
 
+  const mine = useRef(prefs);
+  mine.current = prefs;
   const api = useCallback(async (body: Record<string, unknown>) => {
     const res = await fetch("/api/ai", {
       method: "POST",
       headers: { "content-type": "application/json", "x-popote-space": space },
-      body: JSON.stringify(body),
+      body: JSON.stringify(body.action === "ideas" ? { ...body, exclude: mine.current.exclude, custom: mine.current.custom } : body),
     });
     const out = await res.json().catch(() => ({ error: "Le serveur n'a pas répondu. Réessaie." }));
     if (!res.ok) throw Object.assign(new Error(out.error || "Erreur"), out);
     return out;
   }, []);
 
+  const ban = useMemo(() => banList(prefs), [prefs.exclude, prefs.custom]);
+  const okBank = useMemo(() => bank.filter((r) => !banned(r, ban)), [bank, ban]);
   const value = useMemo<Ctx>(() => {
     const check = <T,>(r: { data: T | null; error: { message: string } | null }) => {
       if (r.error || !r.data) throw new Error(r.error?.message || "Enregistrement impossible");
@@ -124,9 +151,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return {
       loaded,
       recipes,
-      bank,
+      bank: okBank,
       folders,
-      prices: new Map(priceList.map((p) => [p.key, p])),
+      prices: new Map(
+        priceList.map((p) => {
+          // Un prix saisi à la main remplace le prix relevé, pour les deux magasins.
+          const mine = prefs.prices[p.key];
+          if (!(mine > 0)) return [p.key, p];
+          const per = p.pack == null ? mine : p.unit === "piece" ? mine / p.pack : (mine / p.pack) * 1000;
+          return [p.key, { ...p, carrefour: per, lidl: per, packPrice: { carrefour: mine, lidl: mine } }];
+        })
+      ),
+      prefs,
+      setPrefs,
+      ban,
+      allBank: bank,
       shop,
       setShop,
       shopping,
@@ -174,7 +213,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await supabase.from("popote_folders").delete().eq("id", id);
       },
     };
-  }, [loaded, recipes, bank, folders, priceList, shop, setShop, shopping, setShopping, draft, addOpen, toast, api]);
+  }, [loaded, recipes, bank, okBank, ban, prefs, setPrefs, folders, priceList, shop, setShop, shopping, setShopping, draft, addOpen, toast, api]);
 
   return (
     <AppCtx.Provider value={value}>

@@ -1,5 +1,6 @@
 import { runImport } from "@/lib/importer";
 import { askJSON, catalog, clean, drawCover, rules, spaceClient, storeImage } from "@/lib/server";
+import { banList, banned } from "@/lib/prefs";
 import { STORES, type Store } from "@/lib/types";
 
 export const maxDuration = 180;
@@ -33,9 +34,27 @@ export async function POST(req: Request) {
       } else if (body.mode === "variant" && body.recipe)
         brief = `Voici une recette existante : ${JSON.stringify(body.recipe).slice(0, 6000)}\n\nRéécris-la en tenant compte de cette demande : ${String(body.prompt || "propose une variante").slice(0, 500)}. Garde tout ce que la demande ne concerne pas, ajuste les quantités et les étapes pour que la recette reste cohérente, et adapte le titre si le plat change vraiment. Une seule recette.`;
       else brief = `Crée une recette pour ${servings} personnes. Demande : ${String(body.prompt || "un plat simple du soir").slice(0, 500)}`;
-      const raw = await askJSON(rules(items, store), [{ type: "text", text: `${brief}\n\nRéponds avec {"recipes":[...]} où chaque élément suit le format d'une recette.` }]);
-      const list = Array.isArray(raw?.recipes) ? raw.recipes : [raw];
-      return json({ recipes: list.map((r: unknown) => clean(r, items)).filter((r: { steps: string[] }) => r.steps.length) });
+      // Ce que la personne ne mange pas : dit à l'IA, puis vérifié sur sa réponse. Une recette qui contient un interdit ne sort jamais.
+      const ban = banList({ exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 30) : [], custom: Array.isArray(body.custom) ? body.custom.map((w: unknown) => String(w).slice(0, 40)).slice(0, 30) : [] });
+      const rule = ban.labels.length ? `\n\nINTERDIT ABSOLU, allergie ou régime : aucune recette ne doit contenir ${ban.labels.join(", ")}, sous aucune forme (ni dans les ingrédients, ni dans une sauce, ni en garniture, ni en option). Choisis d'autres ingrédients.` : "";
+      const ask = async (text: string) => {
+        const raw = await askJSON(rules(items, store), [{ type: "text", text: `${text}${rule}\n\nRéponds avec {"recipes":[...]} où chaque élément suit le format d'une recette.` }]);
+        const list = Array.isArray(raw?.recipes) ? raw.recipes : [raw];
+        return list.map((r: unknown) => clean(r, items)).filter((r: { steps: string[] }) => r.steps.length);
+      };
+      const all = await ask(brief);
+      let recipes = all.filter((r: any) => !banned(r, ban));
+      const missing = all.length - recipes.length;
+      if (missing && body.mode !== "variant") {
+        // L'IA a glissé un interdit : on redemande seulement les plats retirés.
+        const more = await ask(`${brief}\n\nPropose seulement ${missing} recette${missing > 1 ? "s" : ""} de plus, différente${missing > 1 ? "s" : ""} de : ${all.map((r: any) => r.title).join(", ")}.`).catch(() => []);
+        recipes = [...recipes, ...more.filter((r: any) => !banned(r, ban)).slice(0, missing)];
+      } else if (missing) {
+        const again = await ask(`${brief}\n\nTa première version contenait encore un ingrédient interdit. Recommence sans.`).catch(() => []);
+        recipes = again.filter((r: any) => !banned(r, ban));
+      }
+      if (!recipes.length && all.length) return json({ error: `Je n'ai pas réussi à éviter ${ban.labels.join(", ")}. Reformule ta demande.` }, 422);
+      return json({ recipes });
     }
 
     if (body.action === "picture") {
