@@ -189,12 +189,12 @@ export async function storeImage(db: SupabaseClient, uid: string, raw: Uint8Arra
 }
 
 // Kie : on crée une tâche, puis on interroge son état jusqu'à obtenir l'image.
-async function kieImage(prompt: string) {
+export async function kieImage(prompt: string, ratio = "4:5") {
   const headers = { "content-type": "application/json", authorization: `Bearer ${KIE_KEY}` };
   const made = await fetch("https://api.kie.ai/api/v1/jobs/createTask", {
     method: "POST",
     headers,
-    body: JSON.stringify({ model: process.env.KIE_MODEL || "google/nano-banana", input: { prompt, output_format: "jpeg", aspect_ratio: "4:5" } }),
+    body: JSON.stringify({ model: process.env.KIE_MODEL || "google/nano-banana", input: { prompt, output_format: "jpeg", aspect_ratio: ratio } }),
   }).then((r) => r.json());
   const id = made?.data?.taskId;
   if (!id) throw new Error(made?.msg || "Kie n'a pas lancé l'image.");

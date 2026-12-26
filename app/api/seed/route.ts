@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { askJSON, catalog, clean, drawCover, geminiCheck, hasKie, kieChatCheck, kieCheck, rules, spaceClient, storeImage } from "@/lib/server";
+import { askJSON, catalog, clean, drawCover, geminiCheck, hasKie, kieChatCheck, kieCheck, kieImage, rules, spaceClient, storeImage } from "@/lib/server";
 import { download, fetchSource } from "@/lib/extract";
 import { BANK } from "@/lib/supabase";
 
@@ -21,6 +21,12 @@ export async function GET(req: Request) {
   const auth = await spaceClient(BANK);
   if (!auth) return new Response("Plafond du jour atteint.", { status: 429 });
   const { db } = auth;
+
+  // /api/seed?art=... : une illustration carrée pour l'interface, rangée avec les images de la banque.
+  if (q.get("art")) {
+    const img = await kieImage(q.get("art")!.slice(0, 1500), "1:1");
+    return Response.json({ url: await storeImage(db, "banque", img.data, img.type) });
+  }
 
   // /api/seed?photos=10&offset=0 : fabrique les photos manquantes des recettes déjà en banque.
   const photos = Math.min(10, Number(q.get("photos")) || 0);
