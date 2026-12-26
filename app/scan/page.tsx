@@ -1,9 +1,9 @@
 "use client";
 
-import { Camera, ChevronRight, Keyboard, ScanBarcode, X } from "lucide-react";
+import { Camera, Keyboard, ScanBarcode, Trash2, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Sheet, Simmer } from "@/components/ui";
-import { banned } from "@/lib/prefs";
+import { readLabel } from "@/lib/label";
 import { additiveName, rate, type Product, type Verdict } from "@/lib/score";
 import { useApp } from "@/lib/store";
 
@@ -39,7 +39,7 @@ function Dial({ v, size = 132 }: { v: Verdict | null; size?: number }) {
 }
 
 export default function Scan() {
-  const { ban, api, toast } = useApp();
+  const { prefs, api, toast } = useApp();
   const video = useRef<HTMLVideoElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const busyCode = useRef("");
@@ -130,7 +130,7 @@ export default function Scan() {
     };
   }, [live, find]);
 
-  async function label(f: File) {
+  async function photo(f: File) {
     setLoading("Je lis l'étiquette…");
     setMissing("");
     try {
@@ -143,7 +143,14 @@ export default function Scan() {
   }
 
   const verdict = product ? rate(product) : null;
-  const hit = product ? banned({ ingredients: [...product.ingredients.replace(/sans [a-zéèêç]+/gi, "").split(/[,;()\[\]]/).map((x) => ({ name: x.trim(), key: null })), ...product.allergens.map((a) => ({ name: a.replace(/-/g, " "), key: null }))] }, ban) : null;
+  const label = product ? readLabel(product, prefs) : null;
+  const sameAs = (a: Product, b: Product) => (a.code ? a.code === b.code : a.name === b.name);
+  const save = (next: Seen[]) => {
+    setHistory(next);
+    try {
+      localStorage.setItem("popote-scans", JSON.stringify(next));
+    } catch {}
+  };
 
   return (
     <main className="px-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
@@ -152,7 +159,7 @@ export default function Scan() {
       <input ref={file} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => {
         const f = e.target.files?.[0];
         e.target.value = "";
-        if (f) label(f);
+        if (f) photo(f);
       }} />
 
       <div className="relative mt-5 overflow-hidden rounded-[1.9rem] bg-ink" style={{ aspectRatio: "4 / 3" }}>
@@ -192,20 +199,23 @@ export default function Scan() {
 
       {history.length > 0 && (
         <section className="mt-7">
-          <h2 className="display text-xl">Derniers produits</h2>
+          <div className="flex items-baseline justify-between">
+            <h2 className="display text-xl">Derniers produits</h2>
+            <button onClick={() => { if (confirm(`Effacer les ${history.length} produits scannés ?`)) { save([]); toast("Historique effacé"); } }} className="text-sm font-bold text-muted underline underline-offset-4">Tout effacer</button>
+          </div>
           <ul className="mt-3 space-y-2">
             {history.map((h) => (
-              <li key={h.product.code || h.product.name + h.at}>
-                <button onClick={() => setProduct(h.product)} className="flex w-full items-center gap-3 rounded-2xl bg-card p-2.5 pr-3 text-left active:opacity-80">
+              <li key={h.product.code || h.product.name + h.at} className="flex items-center gap-2">
+                <button onClick={() => setProduct(h.product)} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-card p-2.5 pr-3 text-left active:opacity-80">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {h.product.image ? <img src={h.product.image} alt="" className="h-14 w-14 shrink-0 rounded-xl bg-white object-contain" /> : <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white text-2xl" aria-hidden>🛒</span>}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold leading-tight">{h.product.name}</span>
-                    <span className="mt-0.5 block truncate text-[13px] font-medium text-muted">{h.product.brand || "Marque inconnue"}</span>
+                    {readLabel(h.product, prefs).alerts.length > 0 ? <span className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-bold text-[#cc4125]"><TriangleAlert size={13} strokeWidth={2.6} />Ingrédient exclu</span> : <span className="mt-0.5 block truncate text-[13px] font-medium text-muted">{h.product.brand || "Marque inconnue"}</span>}
                   </span>
                   <b className="nums flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-extrabold text-white" style={{ background: h.score == null ? "#8a8f98" : h.score >= 75 ? TONE.Excellent : h.score >= 50 ? TONE.Bon : h.score >= 25 ? TONE.Moyen : TONE["À éviter"] }}>{h.score ?? "?"}</b>
-                  <ChevronRight size={16} className="shrink-0 text-muted" />
                 </button>
+                <button onClick={() => save(history.filter((x) => x !== h))} aria-label={`Supprimer ${h.product.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card text-muted active:scale-95"><X size={17} /></button>
               </li>
             ))}
           </ul>
@@ -236,7 +246,34 @@ export default function Scan() {
                 <p className="mt-2 inline-block rounded-full px-3 py-1 text-sm font-extrabold text-white" style={{ background: tint(verdict) }}>{verdict ? verdict.grade : "Pas assez d'infos"}</p>
               </div>
             </div>
-            {hit && <p className="mt-4 rounded-2xl bg-[#fde8e4] px-4 py-3 text-sm font-bold text-[#8a2b1c]">Attention : contient « {hit.toLowerCase()} », que tu as exclu.</p>}
+            {label && label.alerts.length > 0 ? (
+              <div className="mt-4 rounded-2xl bg-[#cc4125] p-4 text-white" role="alert">
+                <p className="flex items-center gap-2 text-[15px] font-extrabold"><TriangleAlert size={19} strokeWidth={2.6} />Pas pour toi : {label.alerts.length > 1 ? `${label.alerts.length} exclusions touchées` : `contient ${label.alerts[0].label}`}</p>
+                <ul className="mt-2 space-y-1 text-sm font-semibold text-white/90">
+                  {label.alerts.map((a) => <li key={a.label}><b className="text-white">Sans {a.label}</b> : {a.what.join(", ")}</li>)}
+                </ul>
+              </div>
+            ) : prefs.exclude.length + prefs.custom.length > 0 && product.ingredients ? (
+              <p className="mt-4 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-sm font-bold text-[#1f4d33]">Rien de ce que tu as exclu dans la liste d'ingrédients.</p>
+            ) : null}
+            {label && label.chips.length > 0 && (
+              <section className="mt-5">
+                <h3 className="text-sm font-bold text-muted">{label.chips.length} ingrédient{label.chips.length > 1 ? "s" : ""}, du plus présent au moins présent</h3>
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {label.chips.map((c, i) => (
+                    <li key={c.name + i} className={`flex items-center gap-1.5 rounded-full py-1.5 pl-2 pr-3 text-[13px] font-bold ${c.kind === "banned" ? "bg-[#cc4125] text-white" : c.kind === "additive" ? "bg-[#fdf0dc] text-[#7a4a0c]" : "bg-card"}`}>
+                      <span className="text-[15px] leading-none" aria-hidden>{c.emoji}</span>
+                      {c.name}
+                      {c.share && <span className={`nums rounded-full px-1.5 py-0.5 text-[11px] ${c.kind === "banned" ? "bg-white/20" : "bg-white"}`}>{c.share}</span>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-muted">
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#cc4125]" />exclu par toi</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#f1c27d]" />additif</span>
+                </p>
+              </section>
+            )}
             {verdict ? (
               <>
                 <ul className="mt-4 space-y-2">
@@ -273,9 +310,8 @@ export default function Scan() {
                 ))}
               </div>
             )}
-            {product.ingredients && <p className="mt-4 text-xs leading-relaxed text-muted"><b className="text-ink">Ingrédients :</b> {product.ingredients}</p>}
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <Btn variant="light" onClick={() => { setProduct(null); file.current?.click(); }}>Photo d'étiquette</Btn>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <Btn variant="light" onClick={() => { save(history.filter((h) => !sameAs(h.product, product))); setProduct(null); toast("Scan supprimé"); }}><Trash2 size={17} />Supprimer</Btn>
               <Btn variant="mustard" onClick={() => { setProduct(null); setLive(true); }}>Scanner un autre</Btn>
             </div>
           </div>

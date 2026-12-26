@@ -26,6 +26,8 @@ export function additiveName(tag: string) {
   return { code: code.toUpperCase(), name: RED[code] || "", level: RED[code] ? ("rouge" as const) : GREEN.has(code) ? ("vert" as const) : ("orange" as const) };
 }
 
+const fr = (v?: number) => String(v ?? 0).replace(".", ",");
+
 export function rate(p: Product): Verdict | null {
   const n = p.nutrients;
   const parts: Part[] = [];
@@ -40,13 +42,13 @@ export function rate(p: Product): Verdict | null {
     const raw = bad - good + (p.drink ? ((n.sugars || 0) > 8 ? 20 : (n.sugars || 0) > 2 ? 10 : 0) : 0);
     const score = Math.round(Math.max(0, Math.min(100, 100 - ((raw + 15) / 45) * 100)));
     parts.push({ label: "Nutrition", score, weight: 0.6, detail: score >= 70 ? "Bon profil nutritionnel" : score >= 40 ? "Profil moyen" : "Trop gras, sucré ou salé" });
-    if ((n.sugars || 0) > 22.5 || (p.drink && (n.sugars || 0) > 5)) flags.push({ tone: "bad", text: `Très sucré : ${n.sugars} g de sucres pour 100 ${p.drink ? "ml" : "g"}` });
-    else if ((n.sugars || 0) > 12) flags.push({ tone: "warn", text: `Sucré : ${n.sugars} g de sucres pour 100 g` });
-    if ((n.salt || 0) > 1.5) flags.push({ tone: "bad", text: `Très salé : ${n.salt} g de sel pour 100 g` });
-    else if ((n.salt || 0) > 0.9) flags.push({ tone: "warn", text: `Salé : ${n.salt} g de sel pour 100 g` });
-    if ((n.satFat || 0) > 5) flags.push({ tone: "bad", text: `Riche en graisses saturées : ${n.satFat} g pour 100 g` });
-    if ((n.fiber || 0) >= 4.7) flags.push({ tone: "good", text: `Riche en fibres : ${n.fiber} g pour 100 g` });
-    if ((n.proteins || 0) >= 8 && !p.drink) flags.push({ tone: "good", text: `Bonne source de protéines : ${n.proteins} g pour 100 g` });
+    if ((n.sugars || 0) > 22.5 || (p.drink && (n.sugars || 0) > 5)) flags.push({ tone: "bad", text: `Très sucré : ${fr(n.sugars)} g de sucres pour 100 ${p.drink ? "ml" : "g"}` });
+    else if ((n.sugars || 0) > 12) flags.push({ tone: "warn", text: `Sucré : ${fr(n.sugars)} g de sucres pour 100 g` });
+    if ((n.salt || 0) > 1.5) flags.push({ tone: "bad", text: `Très salé : ${fr(n.salt)} g de sel pour 100 g` });
+    else if ((n.salt || 0) > 0.9) flags.push({ tone: "warn", text: `Salé : ${fr(n.salt)} g de sel pour 100 g` });
+    if ((n.satFat || 0) > 5) flags.push({ tone: "bad", text: `Riche en graisses saturées : ${fr(n.satFat)} g pour 100 g` });
+    if ((n.fiber || 0) >= 4.7) flags.push({ tone: "good", text: `Riche en fibres : ${fr(n.fiber)} g pour 100 g` });
+    if ((n.proteins || 0) >= 8 && !p.drink) flags.push({ tone: "good", text: `Bonne source de protéines : ${fr(n.proteins)} g pour 100 g` });
     if ((n.sugars || 0) <= 4.5 && n.sugars != null) flags.push({ tone: "good", text: "Peu de sucres" });
   }
   if (p.ingredients || p.additives.length) {
