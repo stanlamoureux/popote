@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { askJSON, catalog, clean, drawCover, geminiCheck, hasKie, kieChatCheck, kieCheck, kieImage, rules, spaceClient, storeImage } from "@/lib/server";
 import { download, fetchSource } from "@/lib/extract";
+import { banList, banned } from "@/lib/prefs";
 import { BANK } from "@/lib/supabase";
 
 export const maxDuration = 300;
@@ -53,17 +54,22 @@ export async function GET(req: Request) {
     try {
       const items = await catalog(db);
       const { data: known } = await db.from("popote_recipes").select("title");
+      // ?sans=gluten,lentilles : la série respecte ces exclusions, vérifiées avant l'ajout.
+      const ban = banList({ exclude: (q.get("sans") || "").split(",").filter(Boolean), custom: [] });
+      const rule = ban.labels.length ? ` INTERDIT ABSOLU : aucune recette ne doit contenir ${ban.labels.join(", ")}, sous aucune forme. Pas de pâtes, de pain, de farine, de semoule ni de sauce soja si le gluten est interdit : pars sur riz, pommes de terre, patate douce, quinoa, légumes, viandes, poissons, oeufs.` : "";
       const raw = await askJSON(rules(items), [
         {
           type: "text",
-          text: `Crée ${n} recettes différentes pour une banque de recettes. Thème : ${theme}. Chaque recette est pour 2 personnes ("servings": 2). Utilise uniquement des ingrédients du catalogue (plus sel, poivre et épices), avec des quantités réalistes. Cinq étapes maximum, courtes. Ajoute à chaque recette un champ "tags" : un tableau de 1 à 3 valeurs parmi ${JSON.stringify(TAGS)}.${known?.length ? ` Ne refais pas ces plats : ${known.map((k) => k.title).join(", ").slice(0, 1500)}.` : ""}\n\nRéponds avec {"recipes":[...]}.`,
+          text: `Crée ${n} recettes différentes pour une banque de recettes. Thème : ${theme}. Chaque recette est pour 2 personnes ("servings": 2). Utilise uniquement des ingrédients du catalogue (plus sel, poivre et épices), avec des quantités réalistes. Cinq étapes maximum, courtes.${rule} Ajoute à chaque recette un champ "tags" : un tableau de 1 à 3 valeurs parmi ${JSON.stringify(TAGS)}.${known?.length ? ` Ne refais pas ces plats : ${known.map((k) => k.title).join(", ").slice(0, 5000)}.` : ""}\n\nRéponds avec {"recipes":[...]}.`,
         },
       ]);
-      const list = (Array.isArray(raw?.recipes) ? raw.recipes : []).map((r: any) => ({
-        ...clean(r, items),
-        tags: (Array.isArray(r?.tags) ? r.tags : []).filter((t: unknown) => TAGS.includes(t as string)),
-        image_url: null as string | null,
-      }));
+      const list = (Array.isArray(raw?.recipes) ? raw.recipes : [])
+        .map((r: any) => ({
+          ...clean(r, items),
+          tags: (Array.isArray(r?.tags) ? r.tags : []).filter((t: unknown) => TAGS.includes(t as string)),
+          image_url: null as string | null,
+        }))
+        .filter((r: any) => r.steps.length && !banned(r, ban));
       await Promise.all(
         list.map(async (r: { title: string; summary: string; image_url: string | null }) => {
           try {
