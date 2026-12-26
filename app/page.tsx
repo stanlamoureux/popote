@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderPlus, ListChecks, Search, UtensilsCrossed } from "lucide-react";
+import { FolderPlus, ListChecks, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -57,11 +57,6 @@ export default function Home() {
     router.push("/recette/apercu");
   };
 
-  // L'assiette du gros bouton : une photo de la banque, la même toute la journée.
-  const plate = useMemo(() => {
-    const withPhoto = bank.filter((r) => r.image_url);
-    return withPhoto.length ? withPhoto[Math.floor(daily(3)() * withPhoto.length)] : null;
-  }, [bank]);
   const shelf = useMemo(() => {
     const rand = daily(7);
     const pool = filter === FILTERS[0] ? bank : bank.filter((r) => (filter === "Rapide" ? r.tags?.includes("Rapide") || (r.total_min || 99) <= 25 : r.tags?.includes(filter)));
@@ -88,12 +83,34 @@ export default function Home() {
             <span className="pulse-ring" aria-hidden />
             <span className="pulse-ring" aria-hidden />
             <span className="pulse-ring" aria-hidden />
-            <span className="pulse-core relative block h-[176px] w-[176px] overflow-hidden rounded-full border-[5px] border-white bg-[#cfe3d4] shadow-[0_24px_50px_-18px_rgba(30,122,70,0.75)]">
-              {plate ? <Cover recipe={plate} className="h-full w-full" /> : null}
-              <span className="absolute inset-0 bg-gradient-to-t from-[#16181d]/55 via-transparent to-transparent" />
-              <span className="absolute inset-x-0 bottom-4 flex justify-center">
-                <span className="flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[13px] font-extrabold text-mustard"><UtensilsCrossed size={15} strokeWidth={2.6} />Trouver</span>
-              </span>
+            <span className="pulse-core relative block h-[176px] w-[176px] overflow-hidden rounded-full border-[5px] border-white bg-mustard shadow-[0_24px_50px_-18px_rgba(30,122,70,0.75)]">
+              <svg viewBox="0 0 176 176" className="h-full w-full" aria-hidden>
+                <defs>
+                  <radialGradient id="fond" cx="50%" cy="38%" r="75%">
+                    <stop offset="0" stopColor="#2c9a5c" />
+                    <stop offset="1" stopColor="#17633a" />
+                  </radialGradient>
+                </defs>
+                <rect width="176" height="176" fill="url(#fond)" />
+                {/* Fourchette */}
+                <g fill="#fff">
+                  <rect x="25" y="52" width="3.2" height="24" rx="1.6" />
+                  <rect x="31.4" y="52" width="3.2" height="24" rx="1.6" />
+                  <rect x="37.8" y="52" width="3.2" height="24" rx="1.6" />
+                  <path d="M25 72h16v6a8 8 0 0 1-5.4 7.6V122a2.6 2.6 0 0 1-5.2 0V85.600A8 8 0 0 1 25 78z" />
+                </g>
+                {/* Couteau */}
+                <path d="M141 50c7 6 10 18 10 30v8h-6.200v34a2.600 2.600 0 0 1-5.200 0V52.600A2.600 2.600 0 0 1 141 50z" fill="#fff" />
+                {/* Assiette */}
+                <circle cx="88" cy="92" r="44" fill="#fff" />
+                <circle cx="88" cy="92" r="33" fill="none" stroke="#dbeee2" strokeWidth="2.500" />
+                {/* Toque du chef */}
+                <g>
+                  <path d="M68 96c-8-1-13-7-13-14 0-8 6.500-14 14.500-14 1 0 2 .100 3 .300C75 62 81 58 88 58s13 4 15.500 10.300c1-.200 2-.300 3-.300 8 0 14.500 6 14.500 14 0 7-5 13-13 14v4H68z" fill="#fff" stroke="#16181d" strokeWidth="3" strokeLinejoin="round" />
+                  <rect x="68" y="98" width="40" height="13" rx="3.500" fill="#fff" stroke="#16181d" strokeWidth="3" />
+                  <path d="M80 80v14M88 76v18M96 80v14" stroke="#16181d" strokeWidth="2.400" strokeLinecap="round" opacity=".35" />
+                </g>
+              </svg>
             </span>
           </Link>
           <p className="mt-6 text-center text-[15px] font-bold">Touche l'assiette, je compose ton menu</p>
