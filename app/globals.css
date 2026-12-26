@@ -449,3 +449,19 @@ nav > button {
     animation: none;
   }
 }
+
+/* Le trait vert qui balaie le viseur du scan. */
+.scanline {
+  animation: scanline 1.8s ease-in-out infinite;
+}
+@keyframes scanline {
+  0%,
+  100% {
+    transform: translateY(-52px);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translateY(52px);
+    opacity: 1;
+  }
+}

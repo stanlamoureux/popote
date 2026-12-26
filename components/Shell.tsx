@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, ClipboardPaste, Heart, House, Link2, PenLine, Plus, Refrigerator, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Camera, ClipboardPaste, Heart, House, Link2, PenLine, Plus, Refrigerator, ScanBarcode, SlidersHorizontal, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -189,6 +189,7 @@ function AddSheet() {
 
 const TABS = [
   { href: "/", label: "Accueil", icon: House },
+  { href: "/scan", label: "Scan", icon: ScanBarcode },
   { href: "/frigo", label: "Frigo", icon: Refrigerator },
   { href: "/favoris", label: "Préférées", icon: Heart },
   { href: "/compte", label: "Options", icon: SlidersHorizontal },
@@ -203,11 +204,11 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className={bare ? "" : "pb-32"}>{children}</div>
           {!bare && (
             <nav aria-label="Navigation" className="fixed inset-x-0 bottom-0 z-40 mx-auto flex w-full max-w-[480px] items-center gap-3 bg-gradient-to-t from-paper via-paper/90 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5">
-              <div className="flex h-[68px] flex-1 items-center justify-around rounded-[1.6rem] bg-white px-2">
+              <div className="flex h-[68px] flex-1 items-center justify-around rounded-[1.6rem] bg-white px-1.5">
                 {TABS.map((t) => {
                   const on = t.href === "/" ? path === "/" || /^\/(dossier|petits-prix|courses)/.test(path) : path.startsWith(t.href);
                   return (
-                    <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined} className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-bold ${on ? "text-mustard" : "text-muted"}`}>
+                    <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-[10.5px] font-bold ${on ? "text-mustard" : "text-muted"}`}>
                       <t.icon size={21} strokeWidth={on ? 2.6 : 2} />
                       {t.label}
                     </Link>

@@ -57,6 +57,19 @@ export async function POST(req: Request) {
       return json({ recipes });
     }
 
+    if (body.action === "label") {
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(String(body.image || ""));
+      if (!m) return json({ error: "Photo illisible. Reprends-la bien à plat." }, 400);
+      const raw = await askJSON(
+        `Tu lis des étiquettes de produits alimentaires. Réponds uniquement avec du JSON valide : {"name": string, "brand": string, "ingredients": string, "additives": string[], "nova": 1|2|3|4|null, "drink": boolean, "nutrients": {"energy_kj": number|null, "sugars": number|null, "sat_fat": number|null, "salt": number|null, "fiber": number|null, "proteins": number|null}, "allergens": string[]}. Les valeurs nutritionnelles sont pour 100 g ou 100 ml, telles qu'écrites sur l'étiquette ; mets null pour ce qui n'est pas lisible, n'invente rien. "additives" : les codes E en minuscules ("e330") de tous les additifs de la liste d'ingrédients, y compris ceux écrits en toutes lettres. "nova" : 1 brut, 2 ingrédient de cuisine, 3 transformé, 4 ultra-transformé, d'après la liste d'ingrédients. "allergens" en français.`,
+        [{ type: "text", text: "Voici la photo de l'étiquette (liste d'ingrédients et tableau nutritionnel si visibles)." }, { type: "file", data: m[2], mediaType: m[1] }]
+      );
+      const n = raw?.nutrients || {};
+      const f = (v: unknown) => (v == null || !isFinite(Number(v)) ? undefined : Math.round(Number(v) * 100) / 100);
+      if (!raw?.ingredients && f(n.sugars) == null && f(n.salt) == null) return json({ error: "Je n'arrive pas à lire cette étiquette. Cadre la liste d'ingrédients et le tableau nutritionnel." }, 422);
+      return json({ product: { code: "", name: String(raw.name || "Produit photographié").slice(0, 120), brand: String(raw.brand || "").slice(0, 60), image: "", quantity: "", nutrients: { energy: f(n.energy_kj), sugars: f(n.sugars), satFat: f(n.sat_fat), salt: f(n.salt), fiber: f(n.fiber), proteins: f(n.proteins) }, additives: (Array.isArray(raw.additives) ? raw.additives : []).map((x: unknown) => String(x).toLowerCase().replace(/[^a-z0-9]/g, "")).filter((x: string) => /^e\d{3}[a-z]?$/.test(x)).slice(0, 40), nova: [1, 2, 3, 4].includes(Number(raw.nova)) ? Number(raw.nova) : null, ingredients: String(raw.ingredients || "").slice(0, 1500), allergens: (Array.isArray(raw.allergens) ? raw.allergens : []).map(String).slice(0, 30), drink: Boolean(raw.drink) } });
+    }
+
     if (body.action === "picture") {
       const img = await drawCover(String(body.title || "").slice(0, 140), String(body.summary || "").slice(0, 400));
       const image_url = await storeImage(db, space, img.data, img.type);
