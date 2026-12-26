@@ -10,7 +10,12 @@ export type Draft = Omit<Recipe, "id" | "folder_id" | "favorite" | "image_url" |
 // La liste de courses validée : les paquets à acheter, ce qu'on a déjà coché, et les plats concernés.
 export type Shopping = { store: Store; total: number; dishes: string[]; lines: { key: string; label: string; detail: string; cost: number; pantry: boolean }[]; extras: string[]; done: string[] };
 
+// Le menu en cours : les plats choisis, visibles sur l'accueil.
+export type Menu = { store: Store; budget: number; list: Draft[] };
+
 type Ctx = {
+  menu: Menu | null;
+  setMenu: (m: Menu | null) => void;
   prefs: Prefs;
   setPrefs: (p: Partial<Prefs>) => void;
   ban: Ban;
@@ -53,6 +58,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
   const [shop, setShopState] = useState<Store>("carrefour");
   const [prefs, setPrefsState] = useState<Prefs>(NO_PREFS);
+  const [menu, setMenuState] = useState<Menu | null>(null);
   const [shopping, setShoppingState] = useState<Shopping | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -62,6 +68,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       if (localStorage.getItem("popote-magasin") === "lidl") setShopState("lidl");
+      const m = localStorage.getItem("popote-menu");
+      if (m) setMenuState(JSON.parse(m));
       const me = localStorage.getItem("popote-profil");
       if (me) setPrefsState({ ...NO_PREFS, ...JSON.parse(me) });
       const saved = localStorage.getItem("popote-courses");
@@ -109,6 +117,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {}
       return v;
     });
+  }, []);
+
+  const setMenu = useCallback((m: Menu | null) => {
+    setMenuState(m);
+    try {
+      if (m && m.list.length) localStorage.setItem("popote-menu", JSON.stringify(m));
+      else localStorage.removeItem("popote-menu");
+    } catch {}
   }, []);
 
   const setPrefs = useCallback((patch: Partial<Prefs>) => {
@@ -165,6 +181,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return [p.key, { ...p, carrefour: per, lidl: per, packPrice: { carrefour: mine, lidl: mine } }];
         })
       ),
+      menu,
+      setMenu,
       prefs,
       setPrefs,
       ban,
@@ -218,7 +236,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await supabase.from("popote_folders").delete().eq("id", id);
       },
     };
-  }, [loaded, recipes, bank, okBank, ban, prefs, setPrefs, folders, priceList, shop, setShop, shopping, setShopping, draft, addOpen, priceEdit, toast, api]);
+  }, [loaded, recipes, bank, okBank, ban, prefs, setPrefs, menu, setMenu, folders, priceList, shop, setShop, shopping, setShopping, draft, addOpen, priceEdit, toast, api]);
 
   return (
     <AppCtx.Provider value={value}>

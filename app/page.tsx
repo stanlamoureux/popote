@@ -1,13 +1,14 @@
 "use client";
 
-import { FolderPlus, ListChecks, Search } from "lucide-react";
+import { FolderPlus, ListChecks, Plus, RefreshCw, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, Btn, Cover, RecipeCard, Sheet, Simmer } from "@/components/ui";
-import { scaled } from "@/lib/plan";
+import { replacement, scaled } from "@/lib/plan";
+import { banned } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
-import { STORES, type Recipe } from "@/lib/types";
+import { basket, euro, STORES, type Recipe } from "@/lib/types";
 
 const FILTERS = ["Pour toi", "Rapide", "Healthy", "Protéiné", "Végétarien", "Réconfortant", "Italienne", "Indienne", "Mexicaine", "Chinoise", "Africaine", "Antillaise", "Française", "Américaine"];
 
@@ -40,7 +41,7 @@ function Pile({ href, name, list }: { href: string; name: string; list: Recipe[]
 
 export default function Home() {
   const router = useRouter();
-  const { recipes, bank, folders, shop, shopping, prefs, ban, loaded, addFolder, setAddOpen, setDraft, toast } = useApp();
+  const { recipes, bank, folders, shop, shopping, prefs, ban, prices, menu, setMenu, loaded, addFolder, setAddOpen, setDraft, toast } = useApp();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState(FILTERS[0]);
   const [hello, setHello] = useState("Bonjour");
@@ -57,6 +58,8 @@ export default function Home() {
     router.push("/recette/apercu");
   };
 
+  // Le menu en cours, sans les plats devenus interdits depuis.
+  const plan = useMemo(() => (menu ? { ...menu, list: menu.list.filter((r) => !banned(r, ban)) } : null), [menu, ban]);
   const shelf = useMemo(() => {
     const rand = daily(7);
     const pool = filter === FILTERS[0] ? bank : bank.filter((r) => (filter === "Rapide" ? r.tags?.includes("Rapide") || (r.total_min || 99) <= 25 : r.tags?.includes(filter)));
@@ -136,6 +139,38 @@ export default function Home() {
               <span className="text-sm font-extrabold">Ouvrir</span>
             </Link>
           )}
+          {plan && plan.list.length > 0 && (
+            <section className="mt-6">
+              <div className="flex items-baseline justify-between px-5">
+                <h2 className="display text-xl">Mon menu</h2>
+                <Link href="/petits-prix" className="text-sm font-bold text-mustard">Ticket et courses</Link>
+              </div>
+              <p className="mt-0.5 px-5 text-[13px] font-semibold text-muted">{plan.list.length} plat{plan.list.length > 1 ? "s" : ""}, {euro(basket(plan.list, prices, plan.store).total)} chez {STORES[plan.store]}</p>
+              <div className="rail mt-3 flex snap-x gap-3 overflow-x-auto px-5 pb-1">
+                {plan.list.map((r, i) => (
+                  <div key={r.title + i} className="relative w-[168px] shrink-0 snap-start">
+                    <button onClick={() => { setDraft(r); router.push("/recette/apercu"); }} className="block w-full text-left active:opacity-80">
+                      <span className="card-photo relative block aspect-square overflow-hidden rounded-[1.5rem] bg-card">
+                        <Cover recipe={r} className="absolute inset-0 h-full w-full" />
+                        {r.total_min ? <span className="nums absolute bottom-2.5 left-2.5 rounded-full bg-white px-2.5 py-1 text-xs font-bold">{r.total_min} min</span> : null}
+                      </span>
+                      <span className="mt-2 line-clamp-2 block min-h-[2.5em] text-[15px] font-bold leading-[1.25]">{r.title}</span>
+                    </button>
+                    <button onClick={() => setMenu({ ...plan, list: plan.list.filter((_, n) => n !== i) })} aria-label={`Retirer ${r.title} du menu`} className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[0_6px_14px_-6px_rgba(22,24,29,0.6)] active:scale-90"><X size={17} strokeWidth={2.6} /></button>
+                    <button onClick={() => {
+                      const next = replacement(plan.list, i, bank, prices, plan.store, plan.budget);
+                      if (!next) return toast("Plus d'autre plat dans la banque.");
+                      const list = [...plan.list];
+                      list[i] = next;
+                      setMenu({ ...plan, list });
+                    }} className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-card text-[13px] font-bold active:scale-95"><RefreshCw size={13} strokeWidth={2.6} />Autre plat</button>
+                  </div>
+                ))}
+                <Link href="/petits-prix" className="flex aspect-square w-[168px] shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[1.5rem] border-2 border-dashed border-ink/15 text-sm font-bold text-muted"><Plus size={22} />Ajouter des plats</Link>
+              </div>
+            </section>
+          )}
+
           <section className="mt-6">
             <div className="flex items-baseline justify-between px-5">
               <h2 className="display text-xl">{filter === FILTERS[0] ? "Idées du jour" : filter}</h2>

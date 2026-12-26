@@ -55,3 +55,25 @@ export function banned(r: { title?: string; ingredients: Pick<Ingredient, "name"
   }
   return null;
 }
+
+// Lit une demande libre ("refais 5 recettes sans lentilles ni porc") : les exclusions qu'elle contient et le nombre de plats demandé.
+export function parseWish(text: string) {
+  const t = plain(text || "");
+  const exclude = new Set<string>();
+  const custom: string[] = [];
+  const re = /(?:\bsans|\bpas de|\bpas d'|\baucune?|\bni|\bevite(?:r|z)?(?: les| la| le| l')?|\bretire(?:r|z)?(?: les| la| le| l')?|\benleve(?:r|z)?(?: les| la| le| l')?)\s+((?:(?!\b(?:sans|ni|et|mais|avec|pour|svp|stp)\b)[a-z' -])+)/g;
+  for (const m of t.matchAll(re)) {
+    for (const part of m[1].split(/,| ou /)) {
+      const w = part.replace(/^(de |d'|du |des |les |la |le |l')/, "").trim();
+      if (w.length < 3 || w.length > 30 || /^(sucres? ajoutes?|four|cuisson|plus|trop|probleme)$/.test(w)) continue;
+      const stem = w.replace(/s$/, "");
+      const hits = DIETS.filter((d) => plain(d.label).includes(stem) || d.id.replace(/_/g, " ").includes(stem));
+      // "lentille" vise la famille Lentilles, pas "toutes les légumineuses".
+      const best = hits.sort((a, b) => a.keys.length - b.keys.length)[0];
+      if (best) exclude.add(best.id);
+      else custom.push(w);
+    }
+  }
+  const n = /(\d{1,2})\s*(?:recettes?|plats?|repas|diners?|idees?)/.exec(t);
+  return { exclude: [...exclude], custom, count: n ? Math.min(15, Math.max(1, Number(n[1]))) : null };
+}

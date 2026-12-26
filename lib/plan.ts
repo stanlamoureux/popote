@@ -1,9 +1,6 @@
 import type { Draft } from "./store";
 import { basket, type PriceItem, type Recipe, type Store } from "./types";
 
-// Le dernier menu composé : il reste affiché quand on revient sur la page Menus.
-export const planMemo: { current: { store: Store; budget: number; list: Draft[] } | null } = { current: null };
-
 // Une recette de la banque, mise à l'échelle pour le nombre de personnes.
 export function scaled(r: Recipe, people = r.servings): Draft {
   const f = people / r.servings;
@@ -30,4 +27,14 @@ export function pick(bank: Recipe[], prices: Map<string, PriceItem>, store: Stor
   for (const x of pool) tryAdd(x.draft, (budget / n) * 1.5);
   for (const x of pool) tryAdd(x.draft, Infinity);
   return out;
+}
+
+// Un autre plat de la banque à la place du numéro i, en restant dans le budget.
+export function replacement(list: Draft[], i: number, bank: Recipe[], prices: Map<string, PriceItem>, store: Store, budget: number, styles: string[] = []) {
+  const rest = list.filter((_, n) => n !== i);
+  const pool = bank
+    .filter((r) => !list.some((x) => x.title === r.title))
+    .map((r) => ({ d: scaled(r, list[i]?.servings || 2), fit: styles.filter((t) => r.tags?.includes(t)).length * 2 + Math.random() }))
+    .sort((x, y) => y.fit - x.fit);
+  return (pool.find((x) => basket([...rest, x.d], prices, store).total <= budget) || pool[0])?.d || null;
 }

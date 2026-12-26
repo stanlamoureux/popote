@@ -1,6 +1,6 @@
 import { runImport } from "@/lib/importer";
 import { askJSON, catalog, clean, drawCover, rules, spaceClient, storeImage } from "@/lib/server";
-import { banList, banned } from "@/lib/prefs";
+import { banList, banned, parseWish } from "@/lib/prefs";
 import { STORES, type Store } from "@/lib/types";
 
 export const maxDuration = 180;
@@ -35,7 +35,8 @@ export async function POST(req: Request) {
         brief = `Voici une recette existante : ${JSON.stringify(body.recipe).slice(0, 6000)}\n\nRéécris-la en tenant compte de cette demande : ${String(body.prompt || "propose une variante").slice(0, 500)}. Garde tout ce que la demande ne concerne pas, ajuste les quantités et les étapes pour que la recette reste cohérente, et adapte le titre si le plat change vraiment. Une seule recette.`;
       else brief = `Crée une recette pour ${servings} personnes. Demande : ${String(body.prompt || "un plat simple du soir").slice(0, 500)}`;
       // Ce que la personne ne mange pas : dit à l'IA, puis vérifié sur sa réponse. Une recette qui contient un interdit ne sort jamais.
-      const ban = banList({ exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 30) : [], custom: Array.isArray(body.custom) ? body.custom.map((w: unknown) => String(w).slice(0, 40)).slice(0, 30) : [] });
+      const asked = parseWish(`${body.wish || ""} ${body.prompt || ""}`);
+      const ban = banList({ exclude: [...(Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 30) : []), ...asked.exclude], custom: [...(Array.isArray(body.custom) ? body.custom.map((w: unknown) => String(w).slice(0, 40)).slice(0, 30) : []), ...asked.custom] });
       const rule = ban.labels.length ? `\n\nINTERDIT ABSOLU, allergie ou régime : aucune recette ne doit contenir ${ban.labels.join(", ")}, sous aucune forme (ni dans les ingrédients, ni dans une sauce, ni en garniture, ni en option). Choisis d'autres ingrédients.` : "";
       const ask = async (text: string) => {
         const raw = await askJSON(rules(items, store), [{ type: "text", text: `${text}${rule}\n\nRéponds avec {"recipes":[...]} où chaque élément suit le format d'une recette.` }]);

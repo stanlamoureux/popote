@@ -1,14 +1,14 @@
 "use client";
 
-import { ListChecks, Minus, Plus, RefreshCw, Shuffle, Sparkles } from "lucide-react";
+import { ListChecks, Minus, Plus, RefreshCw, Shuffle, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useEffect, useRef, useState } from "react";
 import { DietPicker } from "@/components/Diet";
 import { Btn, emojiFor, RecipeCard, Sheet } from "@/components/ui";
 import { PRICES_DATE } from "@/lib/packs";
-import { banned } from "@/lib/prefs";
-import { pick, planMemo, scaled } from "@/lib/plan";
+import { banList, banned, parseWish } from "@/lib/prefs";
+import { pick, replacement, scaled } from "@/lib/plan";
 import { useApp, type Draft } from "@/lib/store";
 import { amount, basket, euro, leftText, STORES, suggest, type Store } from "@/lib/types";
 
@@ -30,16 +30,19 @@ function Stepper({ label, value, set, min, max }: { label: string; value: number
 
 export default function BudgetPlanner() {
   const router = useRouter();
-  const { api, bank, ban, prefs, setPriceEdit, setDraft, saveDraft, prices, shop, setShop, shopping, startShopping, toast } = useApp();
+  const { api, bank, ban, prefs, menu: kept, setMenu: setPlan, setPriceEdit, setDraft, saveDraft, prices, shop, setShop, shopping, startShopping, toast } = useApp();
   const [wish, setWish] = useState("");
   const [diet, setDiet] = useState(false);
   const [maxMin, setMaxMin] = useState(0);
   // Les plats assez rapides pour le temps choisi, du plus court au plus long quand un temps est fixé.
-  const quick = useMemo(() => (maxMin ? bank.filter((r) => (r.total_min || 999) <= maxMin) : bank), [bank, maxMin]);
-  const memo = planMemo.current;
+  const asked = useMemo(() => parseWish(wish), [wish]);
+  const quick = useMemo(() => {
+    const extra = banList(asked);
+    return bank.filter((r) => (!maxMin || (r.total_min || 999) <= maxMin) && !banned(r, extra));
+  }, [bank, maxMin, asked]);
   const store = shop;
   const setStore = setShop;
-  const [budget, setBudget] = useState(memo?.budget || 40);
+  const [budget, setBudget] = useState(kept?.budget || 40);
   const [count, setCount] = useState(5);
   const [people, setPeople] = useState(2);
   const [styles, setStyles] = useState<string[]>([]);
@@ -47,10 +50,11 @@ export default function BudgetPlanner() {
   const [tick, setTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState("");
-  const [kept, setPlan] = useState(memo);
   // Un menu composé avant un changement d'exclusions est nettoyé à l'affichage.
   const plan = useMemo(() => (kept ? { ...kept, list: kept.list.filter((r) => !banned(r, ban)) } : kept), [kept, ban]);
   const result = useRef<HTMLElement>(null);
+  const latest = useRef(kept);
+  latest.current = kept;
 
   useEffect(() => {
     if (!busy) return setTick(0);
@@ -59,28 +63,28 @@ export default function BudgetPlanner() {
   }, [busy]);
 
   function show(list: Draft[]) {
-    planMemo.current = { store, budget, list };
-    setPlan(planMemo.current);
+    setPlan({ store, budget, list });
     setTimeout(() => result.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
+  const wanted = asked.count || count;
   function fromBank() {
-    const list = pick(quick, prices, store, people, count, budget, styles);
+    const list = pick(quick, prices, store, people, wanted, budget, styles);
     if (maxMin) list.sort((a, b) => (a.total_min || 0) - (b.total_min || 0));
-    setNote(list.length < count ? (list.length ? `Avec ${budget} € pour ${people}, je trouve ${list.length} repas dans la banque. Monte le budget ou demande à l'IA.` : maxMin ? "Rien d'aussi rapide dans la banque pour ce budget. Allonge le temps ou demande à l'IA." : "Rien dans la banque pour ce budget. Monte-le un peu ou demande à l'IA.") : "");
+    setNote(list.length < wanted ? (list.length ? `Avec ${budget} € pour ${people}, je trouve ${list.length} repas dans la banque. Monte le budget ou demande à l'IA.` : maxMin ? "Rien d'aussi rapide dans la banque pour ce budget. Allonge le temps ou demande à l'IA." : "Rien dans la banque pour ce budget. Monte-le un peu ou demande à l'IA.") : "");
     if (list.length) show(list);
   }
   async function invent() {
     setBusy(true);
     setNote("");
     try {
-      const { recipes } = await api({ action: "ideas", mode: "plan", store, budget, meals: Math.min(count, 10), servings: people, tags: styles.join(", "), wish: [maxMin ? `chaque recette prend ${maxMin} minutes maximum, préparation et cuisson comprises` : "", wish.trim()].filter(Boolean).join(". ") || undefined, avoid: plan?.list.map((r) => r.title) });
+      const { recipes } = await api({ action: "ideas", mode: "plan", store, budget, meals: Math.min(wanted, 10), servings: people, tags: styles.join(", "), wish: [maxMin ? `chaque recette prend ${maxMin} minutes maximum, préparation et cuisson comprises` : "", wish.trim()].filter(Boolean).join(". ") || undefined, avoid: plan?.list.map((r) => r.title) });
       show(recipes);
       // Les photos arrivent une par une, sans bloquer l'affichage.
       (recipes as Draft[]).forEach((r) =>
         api({ action: "picture", title: r.title, summary: r.summary })
           .then(({ image_url }) => {
             r.image_url = image_url;
-            setPlan((p) => (p ? { ...p, list: [...p.list] } : p));
+            if (latest.current) setPlan({ ...latest.current, list: [...latest.current.list] });
           })
           .catch(() => {})
       );
@@ -93,18 +97,11 @@ export default function BudgetPlanner() {
   // Remplace un plat par un autre de la banque, en restant dans le budget.
   function swap(i: number) {
     if (!plan) return;
-    const rest = plan.list.filter((_, n) => n !== i);
-    const n = plan.list[i].servings;
-    const pool = quick
-      .filter((r) => !plan.list.some((x) => x.title === r.title))
-      .map((r) => ({ d: scaled(r, n), fit: styles.filter((t) => r.tags?.includes(t)).length * 2 + Math.random() }))
-      .sort((x, y) => y.fit - x.fit);
-    const next = pool.find((x) => basket([...rest, x.d], prices, store).total <= plan.budget) || pool[0];
+    const next = replacement(plan.list, i, quick, prices, store, plan.budget, styles);
     if (!next) return toast("Plus d'autre plat dans la banque. Demande à l'IA.");
     const list = [...plan.list];
-    list[i] = next.d;
-    planMemo.current = { ...plan, list };
-    setPlan(planMemo.current);
+    list[i] = next;
+    setPlan({ ...plan, list });
   }
   const b = plan ? basket(plan.list, prices, store) : null;
   const total = b?.total || 0;
@@ -190,11 +187,25 @@ export default function BudgetPlanner() {
       <h2 className="mb-2 mt-5 text-sm font-bold text-muted">Une demande pour l'IA ?</h2>
       <textarea value={wish} onChange={(e) => setWish(e.target.value)} rows={2} maxLength={400} aria-label="Ce que tu veux de différent" placeholder="Sans porc, plus de légumes, un plat de fête le samedi, pas de poisson…" className="w-full rounded-2xl bg-card px-4 py-3 text-[15px] font-medium outline-none placeholder:text-muted/80 focus:ring-2 focus:ring-ink" />
 
-      <Btn className="mt-6" onClick={fromBank} disabled={busy || budget < 5 || !bank.length}>{budget < 5 ? "Choisis un budget" : !bank.length ? "La banque se remplit…" : `Voir mes ${count} recette${count > 1 ? "s" : ""}`}</Btn>
-      <button onClick={invent} disabled={busy || budget < 5} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-bold text-ink disabled:opacity-40">
-        <Sparkles size={17} />
-        {wish.trim() ? "Composer avec l'IA selon ma demande" : "En inventer de nouvelles avec l'IA"}
-      </button>
+      {wish.trim() && (
+        <p className="mt-2 rounded-2xl bg-[#e6f2ea] px-4 py-2.5 text-[13px] font-bold text-[#1f4d33]">
+          Compris : {[wanted !== count ? `${wanted} recettes` : "", ...banList(asked).labels.map((l) => `sans ${l}`)].filter(Boolean).join(", ") || "je transmets ta demande telle quelle à l'IA"}.
+        </p>
+      )}
+      {wish.trim() ? (
+        <>
+          <Btn variant="mustard" className="mt-4" onClick={invent} disabled={busy || budget < 5}><Sparkles size={18} />{budget < 5 ? "Choisis un budget" : "Composer selon ma demande"}</Btn>
+          <button onClick={fromBank} disabled={busy || budget < 5 || !bank.length} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-bold text-ink disabled:opacity-40">Ou piocher {wanted} plat{wanted > 1 ? "s" : ""} dans la banque, tout de suite</button>
+        </>
+      ) : (
+        <>
+          <Btn className="mt-6" onClick={fromBank} disabled={busy || budget < 5 || !bank.length}>{budget < 5 ? "Choisis un budget" : !bank.length ? "La banque se remplit…" : `Voir mes ${wanted} recette${wanted > 1 ? "s" : ""}`}</Btn>
+          <button onClick={invent} disabled={busy || budget < 5} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-bold text-ink disabled:opacity-40">
+            <Sparkles size={17} />
+            En inventer de nouvelles avec l'IA
+          </button>
+        </>
+      )}
       {note && <p className="mt-2 rounded-2xl bg-card px-4 py-3 text-sm font-semibold text-tomato" role="alert">{note}</p>}
 
       {busy ? (
@@ -252,7 +263,10 @@ export default function BudgetPlanner() {
             {plan.list.map((r, i) => (
               <div key={r.title + i}>
                 <RecipeCard store={store} recipe={{ ...r, folder_id: null, favorite: false, image_url: r.image_url ?? null, source_url: null, source: null, author: null }} onClick={() => { setDraft(r); router.push("/recette/apercu"); }} />
-                <button onClick={() => swap(i)} className="mt-2 flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-[13px] font-bold active:scale-95"><RefreshCw size={13} strokeWidth={2.6} />Changer ce plat</button>
+                <div className="mt-2 flex gap-1.5">
+                  <button onClick={() => swap(i)} className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-card text-[13px] font-bold active:scale-95"><RefreshCw size={13} strokeWidth={2.6} />Autre plat</button>
+                  <button onClick={() => setPlan({ ...plan, list: plan.list.filter((_, n) => n !== i) })} aria-label={`Retirer ${r.title}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card active:scale-95"><X size={15} strokeWidth={2.6} /></button>
+                </div>
               </div>
             ))}
           </div>
