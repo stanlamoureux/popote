@@ -143,7 +143,7 @@ export default function Scan() {
   }
 
   const verdict = product ? rate(product) : null;
-  const hit = product ? banned({ title: product.name, ingredients: [...product.ingredients.split(/[,;()\[\]]/).map((x) => ({ name: x.trim(), key: null })), ...product.allergens.map((a) => ({ name: a.replace(/-/g, " "), key: null }))] }, ban) : null;
+  const hit = product ? banned({ ingredients: [...product.ingredients.replace(/sans [a-zéèêç]+/gi, "").split(/[,;()\[\]]/).map((x) => ({ name: x.trim(), key: null })), ...product.allergens.map((a) => ({ name: a.replace(/-/g, " "), key: null }))] }, ban) : null;
 
   return (
     <main className="px-5 pt-[max(1.25rem,env(safe-area-inset-top))]">

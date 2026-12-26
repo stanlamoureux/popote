@@ -3,6 +3,8 @@ import type { Product } from "@/lib/score";
 export const maxDuration = 30;
 
 const FIELDS = "code,product_name,product_name_fr,generic_name_fr,brands,quantity,image_front_small_url,image_front_url,nutriments,additives_tags,nova_group,ingredients_text_fr,ingredients_text,allergens_tags,traces_tags,categories_tags,status";
+// Les allergènes arrivent en anglais : on les remet en français pour les comparer aux exclusions.
+const FR: Record<string, string> = { milk: "lait", nuts: "fruits à coque noix", soybeans: "soja", gluten: "gluten", eggs: "oeufs", peanuts: "arachides", fish: "poisson", crustaceans: "crevettes crustacés", molluscs: "moules mollusques", mustard: "moutarde", celery: "céleri", "sesame-seeds": "sésame", "sulphur-dioxide-and-sulphites": "sulfites", lupin: "lupin" };
 const num = (v: unknown) => (v == null || v === "" || !isFinite(Number(v)) ? undefined : Math.round(Number(v) * 100) / 100);
 
 // Lit la fiche d'un produit dans Open Food Facts (base ouverte et gratuite), puis dans les bases soeurs pour les autres rayons.
@@ -30,8 +32,8 @@ export async function GET(req: Request) {
       additives: [...new Set<string>((p.additives_tags || []).map((t: string) => /^(e\d{3,4}[a-h]?)(?:i{1,3}|iv|v)?$/.exec(t.replace(/^[a-z]{2}:/, ""))?.[1] || "").filter(Boolean))].slice(0, 40),
       nova: [1, 2, 3, 4].includes(Number(p.nova_group)) ? Number(p.nova_group) : null,
       ingredients: String(p.ingredients_text_fr || p.ingredients_text || "").replace(/_/g, "").slice(0, 1500),
-      allergens: [...(p.allergens_tags || []), ...(p.traces_tags || [])].map((t: string) => t.replace(/^[a-z]{2}:/, "")).slice(0, 30),
-      drink: cats.some((c) => /beverages|boissons/.test(c)) && !cats.some((c) => /milks|laits|plant-based-milk/.test(c)),
+      allergens: [...(p.allergens_tags || []), ...(p.traces_tags || [])].map((t: string) => FR[t.replace(/^[a-z]{2}:/, "")] || t.replace(/^[a-z]{2}:/, "")).slice(0, 30),
+      drink: cats.includes("en:beverages") && !cats.some((c) => /milks|dairies/.test(c)),
     };
     return Response.json({ product }, { headers: { "cache-control": "public, max-age=3600" } });
   } catch {
