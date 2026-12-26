@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/lib/store";
-import { firstUrl } from "@/lib/types";
+import { euro, firstUrl, shortName, STORES } from "@/lib/types";
 import { Btn, Sheet, Simmer } from "./ui";
 
 const field = "h-14 w-full rounded-2xl bg-card px-4 font-medium outline-none placeholder:text-muted/70 focus:ring-2 focus:ring-ink";
@@ -20,6 +20,42 @@ async function shrink(file: File) {
   canvas.height = Math.round(img.height * scale);
   canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+// Corriger un prix depuis un ticket : on tape le prix vu en rayon, il remplace le prix annoncé partout.
+function PriceSheet() {
+  const { priceEdit, setPriceEdit, prices, prefs, setPrefs, shop, toast } = useApp();
+  const [value, setValue] = useState("");
+  const p = priceEdit ? prices.get(priceEdit) : undefined;
+  const mine = priceEdit ? prefs.prices[priceEdit] : 0;
+  useEffect(() => setValue(mine > 0 ? String(mine).replace(".", ",") : ""), [priceEdit, mine]);
+  if (!p) return null;
+  const unit = p.pack == null ? (p.unit === "piece" ? "la pièce" : p.unit === "l" ? "le litre" : "le kilo") : p.packLabel;
+  const save = (v: number) => {
+    const next = { ...prefs.prices };
+    if (v > 0) next[p.key] = Math.round(v * 100) / 100;
+    else delete next[p.key];
+    setPrefs({ prices: next });
+    setPriceEdit(null);
+    toast(v > 0 ? "Prix mis à jour" : "Prix d'origine remis");
+  };
+  return (
+    <Sheet open onClose={() => setPriceEdit(null)} title="Un prix différent ?">
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        const v = Number(value.replace(",", "."));
+        if (v > 0 && v < 500) save(v);
+      }}>
+        <p className="text-[15px] text-muted"><b className="text-ink">{shortName(p.label)}</b>, {unit}. {mine > 0 ? "Tu as déjà mis ton prix." : `Prix annoncé chez ${STORES[shop]} : ${euro(p.pack == null ? p[shop] : p.packPrice[shop])}.`}</p>
+        <label className="flex h-16 items-center gap-2 rounded-2xl bg-card px-5 focus-within:ring-2 focus-within:ring-ink">
+          <input autoFocus inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0,00" aria-label="Le prix que tu as vu" className="nums w-full bg-transparent text-3xl font-extrabold outline-none placeholder:text-muted/40" />
+          <span className="text-2xl font-extrabold text-muted">€</span>
+        </label>
+        <Btn variant="mustard" disabled={!(Number(value.replace(",", ".")) > 0)}>Utiliser ce prix</Btn>
+        {mine > 0 && <button type="button" onClick={() => save(0)} className="h-11 w-full font-bold text-muted underline underline-offset-4">Revenir au prix annoncé</button>}
+      </form>
+    </Sheet>
+  );
 }
 
 function AddSheet() {
@@ -184,6 +220,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </nav>
           )}
       <AddSheet />
+      <PriceSheet />
     </div>
   );
 }

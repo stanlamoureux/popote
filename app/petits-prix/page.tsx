@@ -29,7 +29,7 @@ function Stepper({ label, value, set, min, max }: { label: string; value: number
 
 export default function BudgetPlanner() {
   const router = useRouter();
-  const { api, bank, ban, setDraft, saveDraft, prices, shop, setShop, shopping, startShopping, toast } = useApp();
+  const { api, bank, ban, prefs, setPriceEdit, setDraft, saveDraft, prices, shop, setShop, shopping, startShopping, toast } = useApp();
   const [wish, setWish] = useState("");
   const memo = planMemo.current;
   const store = shop;
@@ -202,12 +202,14 @@ export default function BudgetPlanner() {
               <p className={`mt-3 rounded-2xl px-3.5 py-2.5 text-sm font-bold ${total <= plan.budget ? "bg-[#e6f2ea] text-[#1f4d33]" : "bg-card text-tomato"}`}>{total <= plan.budget ? `Il te reste ${euro(plan.budget - total)} sur ton budget.` : `Dépassement de ${euro(total - plan.budget)} : retire un repas ou relance.`}</p>
               <ul className="mt-4 space-y-2.5">
                 {b!.buy.map((l) => (
-                  <li key={l.key} className="flex items-baseline gap-2 text-sm">
-                    <span aria-hidden>{emojiFor({ key: l.key })}</span>
-                    <span className="shrink-0 font-bold">{l.label}</span>
-                    <span className="min-w-0 truncate font-medium text-muted">{l.detail}</span>
-                    <span className="leader" />
-                    <b className="nums shrink-0">{euro(l.cost)}</b>
+                  <li key={l.key}>
+                    <button onClick={() => setPriceEdit(l.key)} aria-label={`Modifier le prix : ${l.label}`} className="flex w-full items-baseline gap-2 text-left text-sm">
+                      <span aria-hidden>{emojiFor({ key: l.key })}</span>
+                      <span className="shrink-0 font-bold">{l.label}</span>
+                      <span className="min-w-0 truncate font-medium text-muted">{l.detail}</span>
+                      <span className="leader" />
+                      <b className={`nums shrink-0 underline decoration-dotted underline-offset-4 ${prefs.prices[l.key] > 0 ? "text-mustard" : ""}`}>{euro(l.cost)}</b>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -217,7 +219,7 @@ export default function BudgetPlanner() {
                 </p>
               )}
               <p className="mt-3 text-xs leading-relaxed text-muted">
-                Paquets entiers, comme à la caisse.
+                Un prix différent en rayon ? Touche-le pour le corriger. Paquets entiers, comme à la caisse.
                 {b!.pantry.length > 0 && <> Du placard, non compté : {join(b!.pantry.map((l) => l.label.toLowerCase()))}.</>}
                 {b!.extras.length > 0 && <> Non chiffrés : {b!.extras.slice(0, 10).join(", ")}.</>}
                 {store === "carrefour" ? <> Prix relevés sur carrefour.fr le {PRICES_DATE}.</> : <> Lidl ne publie pas ses prix en ligne : estimation à 10 % sous Carrefour.</>}

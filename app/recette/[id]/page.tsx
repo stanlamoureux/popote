@@ -158,7 +158,7 @@ function Cook({ steps, title, brief, onClose }: { steps: string[]; title: string
 export default function RecipePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { recipes, bank, ban, folders, prices, shop: store, setShop: pickStore, draft, loaded, saveDraft, setDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
+  const { recipes, bank, ban, prefs, setPriceEdit, folders, prices, shop: store, setShop: pickStore, draft, loaded, saveDraft, setDraft, updateRecipe, deleteRecipe, api, toast } = useApp();
   const isDraft = id === "apercu";
   const saved = recipes.find((r) => r.id === id);
   const recipe: (Omit<Recipe, "id"> & { id?: string }) | undefined = isDraft && draft ? { ...draft, folder_id: null, favorite: false, image_url: draft.image_url ?? null, source_url: null, source: null, author: null } : saved;
@@ -280,11 +280,13 @@ export default function RecipePage() {
                 </div>
                 <ul className="space-y-2.5">
                   {b.buy.map((l) => (
-                    <li key={l.key} className="flex items-baseline gap-2 text-sm">
-                      <span className="font-bold">{l.label}</span>
-                      <span className="min-w-0 truncate font-medium text-muted">{l.detail}</span>
-                      <span className="leader" />
-                      <b className="nums shrink-0">{euro(l.cost)}</b>
+                    <li key={l.key}>
+                      <button onClick={() => setPriceEdit(l.key)} aria-label={`Modifier le prix : ${l.label}`} className="flex w-full items-baseline gap-2 text-left text-sm">
+                        <span className="font-bold">{l.label}</span>
+                        <span className="min-w-0 truncate font-medium text-muted">{l.detail}</span>
+                        <span className="leader" />
+                        <b className={`nums shrink-0 underline decoration-dotted underline-offset-4 ${prefs.prices[l.key] > 0 ? "text-mustard" : ""}`}>{euro(l.cost)}</b>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -299,7 +301,7 @@ export default function RecipePage() {
                   </p>
                 )}
                 <p className="mt-3 text-xs leading-relaxed text-muted">
-                  Tu paies les paquets entiers ; ce que la recette utilise vraiment vaut {euro(b.used)}.
+                  Un prix différent en rayon ? Touche-le pour le corriger. Tu paies les paquets entiers ; ce que la recette utilise vraiment vaut {euro(b.used)}.
                   {b.pantry.length > 0 && <> Du placard, non compté : {list(b.pantry.map((l) => l.label.toLowerCase()))}.</>}
                   {b.extras.length > 0 && <> Non chiffrés : {b.extras.slice(0, 6).join(", ")}.</>}
                   {store === "carrefour" ? <> Prix relevés sur carrefour.fr le {PRICES_DATE}.</> : <> Lidl ne publie pas ses prix en ligne : estimation à 10 % sous Carrefour.</>}

@@ -28,6 +28,8 @@ type Ctx = {
   setShop: (s: Store) => void;
   draft: Draft | null;
   setDraft: (d: Draft | null) => void;
+  priceEdit: string | null;
+  setPriceEdit: (key: string | null) => void;
   addOpen: boolean;
   setAddOpen: (v: boolean) => void;
   toast: (msg: string) => void;
@@ -54,6 +56,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [shopping, setShoppingState] = useState<Shopping | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [priceEdit, setPriceEdit] = useState<string | null>(null);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -175,6 +178,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       clearShopping: () => setShopping(null),
       draft,
       setDraft,
+      priceEdit,
+      setPriceEdit,
       addOpen,
       setAddOpen,
       toast,
@@ -213,7 +218,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await supabase.from("popote_folders").delete().eq("id", id);
       },
     };
-  }, [loaded, recipes, bank, okBank, ban, prefs, setPrefs, folders, priceList, shop, setShop, shopping, setShopping, draft, addOpen, toast, api]);
+  }, [loaded, recipes, bank, okBank, ban, prefs, setPrefs, folders, priceList, shop, setShop, shopping, setShopping, draft, addOpen, priceEdit, toast, api]);
 
   return (
     <AppCtx.Provider value={value}>
