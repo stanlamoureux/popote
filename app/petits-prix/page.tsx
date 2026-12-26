@@ -4,7 +4,8 @@ import { ListChecks, Minus, Plus, RefreshCw, Shuffle, Sparkles } from "lucide-re
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useEffect, useRef, useState } from "react";
-import { Btn, emojiFor, RecipeCard } from "@/components/ui";
+import { DietPicker } from "@/components/Diet";
+import { Btn, emojiFor, RecipeCard, Sheet } from "@/components/ui";
 import { PRICES_DATE } from "@/lib/packs";
 import { banned } from "@/lib/prefs";
 import { pick, planMemo, scaled } from "@/lib/plan";
@@ -31,6 +32,10 @@ export default function BudgetPlanner() {
   const router = useRouter();
   const { api, bank, ban, prefs, setPriceEdit, setDraft, saveDraft, prices, shop, setShop, shopping, startShopping, toast } = useApp();
   const [wish, setWish] = useState("");
+  const [diet, setDiet] = useState(false);
+  const [maxMin, setMaxMin] = useState(0);
+  // Les plats assez rapides pour le temps choisi, du plus court au plus long quand un temps est fixé.
+  const quick = useMemo(() => (maxMin ? bank.filter((r) => (r.total_min || 999) <= maxMin) : bank), [bank, maxMin]);
   const memo = planMemo.current;
   const store = shop;
   const setStore = setShop;
@@ -59,15 +64,16 @@ export default function BudgetPlanner() {
     setTimeout(() => result.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
   function fromBank() {
-    const list = pick(bank, prices, store, people, count, budget, styles);
-    setNote(list.length < count ? (list.length ? `Avec ${budget} € pour ${people}, je trouve ${list.length} repas dans la banque. Monte le budget ou demande à l'IA.` : "Rien dans la banque pour ce budget. Monte-le un peu ou demande à l'IA.") : "");
+    const list = pick(quick, prices, store, people, count, budget, styles);
+    if (maxMin) list.sort((a, b) => (a.total_min || 0) - (b.total_min || 0));
+    setNote(list.length < count ? (list.length ? `Avec ${budget} € pour ${people}, je trouve ${list.length} repas dans la banque. Monte le budget ou demande à l'IA.` : maxMin ? "Rien d'aussi rapide dans la banque pour ce budget. Allonge le temps ou demande à l'IA." : "Rien dans la banque pour ce budget. Monte-le un peu ou demande à l'IA.") : "");
     if (list.length) show(list);
   }
   async function invent() {
     setBusy(true);
     setNote("");
     try {
-      const { recipes } = await api({ action: "ideas", mode: "plan", store, budget, meals: Math.min(count, 10), servings: people, tags: styles.join(", "), wish: wish.trim() || undefined, avoid: plan?.list.map((r) => r.title) });
+      const { recipes } = await api({ action: "ideas", mode: "plan", store, budget, meals: Math.min(count, 10), servings: people, tags: styles.join(", "), wish: [maxMin ? `chaque recette prend ${maxMin} minutes maximum, préparation et cuisson comprises` : "", wish.trim()].filter(Boolean).join(". ") || undefined, avoid: plan?.list.map((r) => r.title) });
       show(recipes);
       // Les photos arrivent une par une, sans bloquer l'affichage.
       (recipes as Draft[]).forEach((r) =>
@@ -89,7 +95,7 @@ export default function BudgetPlanner() {
     if (!plan) return;
     const rest = plan.list.filter((_, n) => n !== i);
     const n = plan.list[i].servings;
-    const pool = bank
+    const pool = quick
       .filter((r) => !plan.list.some((x) => x.title === r.title))
       .map((r) => ({ d: scaled(r, n), fit: styles.filter((t) => r.tags?.includes(t)).length * 2 + Math.random() }))
       .sort((x, y) => y.fit - x.fit);
@@ -165,10 +171,21 @@ export default function BudgetPlanner() {
         })}
       </div>
 
-      <Link href="/compte#regime" className="mt-5 flex items-center gap-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-[#1f4d33]">
+      <button onClick={() => setDiet(true)} className="mt-5 flex w-full items-center gap-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-left text-[#1f4d33]">
         <span className="min-w-0 flex-1 text-sm font-bold">{ban.labels.length ? `Sans ${ban.labels.join(", ")}` : "Un ingrédient que tu ne manges pas ?"}</span>
         <span className="shrink-0 text-sm font-extrabold">{ban.labels.length ? "Modifier" : "Exclure"}</span>
-      </Link>
+      </button>
+      <Sheet open={diet} onClose={() => setDiet(false)} title="Ce que je ne mange pas">
+        <div className="max-h-[52dvh] overflow-y-auto pb-1"><DietPicker /></div>
+        <Btn variant="mustard" className="mt-4" onClick={() => { setDiet(false); toast(ban.labels.length ? "Exclusions enregistrées" : "Aucune exclusion"); }}>Enregistrer</Btn>
+      </Sheet>
+
+      <h2 className="mb-2 mt-5 text-sm font-bold text-muted">Combien de temps en cuisine ?</h2>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Temps de cuisine maximum">
+        {[0, 15, 30, 45, 60].map((m) => (
+          <button key={m} aria-pressed={maxMin === m} onClick={() => setMaxMin(m)} className={`rounded-full px-3.5 py-2 text-sm font-bold transition ${maxMin === m ? "bg-ink text-white" : "bg-card"}`}>{m ? `${m} min max` : "Peu importe"}</button>
+        ))}
+      </div>
 
       <h2 className="mb-2 mt-5 text-sm font-bold text-muted">Une demande pour l'IA ?</h2>
       <textarea value={wish} onChange={(e) => setWish(e.target.value)} rows={2} maxLength={400} aria-label="Ce que tu veux de différent" placeholder="Sans porc, plus de légumes, un plat de fête le samedi, pas de poisson…" className="w-full rounded-2xl bg-card px-4 py-3 text-[15px] font-medium outline-none placeholder:text-muted/80 focus:ring-2 focus:ring-ink" />

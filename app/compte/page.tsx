@@ -1,9 +1,10 @@
 "use client";
 
-import { Camera, Check, ChevronDown, Copy, Plus, Search, X } from "lucide-react";
+import { Camera, ChevronDown, Copy, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Avatar, Btn, emojiFor } from "@/components/ui";
-import { DIETS } from "@/lib/prefs";
+import { DietPicker } from "@/components/Diet";
 import { useApp } from "@/lib/store";
 import { space } from "@/lib/supabase";
 import { euro, shortName, STORES, type Store } from "@/lib/types";
@@ -46,9 +47,9 @@ function Fold({ title, children, id }: { title: string; children: React.ReactNod
 }
 
 export default function Options() {
+  const router = useRouter();
   const { prefs, setPrefs, prices, shop, setShop, bank, allBank, toast } = useApp();
   const [name, setName] = useState("");
-  const [word, setWord] = useState("");
   const [q, setQ] = useState("");
   const [origin, setOrigin] = useState("");
   const file = useRef<HTMLInputElement>(null);
@@ -58,7 +59,6 @@ export default function Options() {
     if (location.hash === "#partage") (document.getElementById("partage") as HTMLDetailsElement | null)?.setAttribute("open", "");
   }, []);
 
-  const toggle = (id: string) => setPrefs({ exclude: prefs.exclude.includes(id) ? prefs.exclude.filter((x) => x !== id) : [...prefs.exclude, id] });
   const needle = q.trim().toLowerCase();
   const items = [...prices.values()].filter((p) => (needle ? p.label.toLowerCase().includes(needle) : prefs.prices[p.key] > 0));
   const hidden = allBank.length - bank.length;
@@ -109,34 +109,8 @@ export default function Options() {
       <section className="mt-7" id="regime">
         <h2 className="display text-xl">Ce que je ne mange pas</h2>
         <p className="mt-1 text-sm font-medium text-muted">Allergie, régime ou simple dégoût : ces ingrédients ne sortent plus dans les idées, les menus ni les recettes de l'IA.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {DIETS.map((d) => {
-            const on = prefs.exclude.includes(d.id);
-            return (
-              <button key={d.id} aria-pressed={on} onClick={() => toggle(d.id)} className={`flex items-center gap-1.5 rounded-full py-2 pl-2.5 pr-3.5 text-sm font-bold transition ${on ? "bg-ink text-white" : "bg-card"}`}>
-                <span className="text-base leading-none" aria-hidden>{d.emoji}</span>
-                {on ? `Sans ${d.label.toLowerCase()}` : d.label}
-                {on && <Check size={14} strokeWidth={3} className="text-[#8fe3ae]" />}
-              </button>
-            );
-          })}
-          {prefs.custom.map((w) => (
-            <button key={w} onClick={() => setPrefs({ custom: prefs.custom.filter((x) => x !== w) })} aria-label={`Ne plus exclure ${w}`} className="flex items-center gap-1.5 rounded-full bg-ink py-2 pl-3.5 pr-2.5 text-sm font-bold text-white">
-              Sans {w.toLowerCase()}
-              <X size={14} strokeWidth={3} className="text-white/60" />
-            </button>
-          ))}
-        </div>
-        <form className="mt-3 flex gap-2" onSubmit={(e) => {
-          e.preventDefault();
-          const v = word.trim();
-          if (v.length < 2) return;
-          if (!prefs.custom.some((x) => x.toLowerCase() === v.toLowerCase())) setPrefs({ custom: [...prefs.custom, v[0].toUpperCase() + v.slice(1)] });
-          setWord("");
-        }}>
-          <input value={word} onChange={(e) => setWord(e.target.value)} maxLength={30} placeholder="Un autre ingrédient : aubergine, coriandre…" aria-label="Exclure un autre ingrédient" className="h-12 min-w-0 flex-1 rounded-2xl bg-card px-4 text-[15px] font-medium outline-none placeholder:text-muted/80 focus:ring-2 focus:ring-ink" />
-          <button aria-label="Ajouter à la liste" disabled={word.trim().length < 2} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ink text-white disabled:opacity-30"><Plus size={20} /></button>
-        </form>
+        <div className="mt-3"><DietPicker /></div>
+        <Btn variant="mustard" className="mt-3" onClick={() => { toast("Exclusions enregistrées"); history.length > 1 ? router.back() : router.push("/"); }}>Enregistrer et revenir</Btn>
         {hidden > 0 && <p className="mt-3 rounded-2xl bg-[#e6f2ea] px-4 py-3 text-sm font-bold text-[#1f4d33]">{hidden} recette{hidden > 1 ? "s" : ""} de la banque écartée{hidden > 1 ? "s" : ""}, il t'en reste {bank.length}.</p>}
       </section>
 
